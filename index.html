@@ -267,7 +267,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v51";
+const APP_VER = "rc-v52";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -377,6 +377,27 @@ function ubicLote(l){
   const pdesde = pc ? (pc.movimiento==="parcela"||pc.movimiento==="ingreso" ? pc.fecha : "") : "";
   if(mv) return {potrero:mv.potrero,desde:mv.fecha,parcela,pdesde,haParcela};
   return {potrero:l.potrero||"",desde:l.ingreso||"",parcela,pdesde,haParcela};
+}
+/* pedido de Carlos (02/12/2026): ver los lotes agrupados por el potrero donde están hoy */
+function gruposPotrero(items,getL){
+  const G=new Map();
+  items.forEach(it=>{ const l=getL(it); const p=l&&l.id?String(ubicLote(l).potrero||"").trim():""; const k=p?norm(p):"~"; if(!G.has(k)) G.set(k,{p,sin:!p,items:[]}); G.get(k).items.push(it); });
+  return [...G.values()].sort((a,b)=>(a.sin-b.sin)||a.p.localeCompare(b.p,"es",{numeric:true}));
+}
+const potNom = g => g.sin?"Sin potrero":"Potrero "+g.p;
+const verPot = () => S.set.verPot==="potrero";
+const vistaLotes = () => `<div class="seg" style="margin:0 0 10px"><button type="button" data-verpot="lote" aria-pressed="${!verPot()}">Por lote</button><button type="button" data-verpot="potrero" aria-pressed="${verPot()}">Por potrero</button></div>`;
+function potHead(g,Ls){ const cab=Ls.reduce((a,l)=>{ const x=stockLote(l); return a+(x?x.actual:cabLote(l)); },0), ev=Ls.reduce((a,l)=>a+evLote(l),0);
+  return `<div class="lbl" style="margin:12px 0 4px;color:var(--ink,inherit)">${esc(potNom(g))} <span class="small muted" style="text-transform:none;letter-spacing:0;font-weight:400">· ${Ls.length} lote${Ls.length===1?"":"s"} · ${f0(cab)} cab · ${f1(ev)} EV</span></div>`; }
+/* lista de lotes: plana o agrupada por potrero */
+function listaLotes(L,itemFn){
+  if(!verPot()) return `<div class="list">${L.map(itemFn).join("")}</div>`;
+  return gruposPotrero(L,l=>l).map(g=>potHead(g,g.items)+`<div class="list">${g.items.map(itemFn).join("")}</div>`).join("");
+}
+/* stock agrupado por potrero: cabezas actuales por categoría */
+function stockPotrero(k){
+  const M=stockMatriz(k);
+  return {cols:M.cols,filas:gruposPotrero(M.filas,f=>f.x.l).map(g=>({g,n:g.items.filter(f=>f.x.l.id).length,v:M.cols.map((r,i)=>g.items.reduce((a,f)=>a+f.v[i],0)),tot:g.items.reduce((a,f)=>a+f.x.actual,0),lotes:g.items.map(f=>f.x.l.nombre)}))};
 }
 function ultRecorrida(l){ return eventos().filter(e=>e.tipo==="lote"&&matchLote(e,l)).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]||null; }
 function calcLote(l,desde,hasta){
@@ -1045,8 +1066,8 @@ function renderHome(){
 function lotesCampo(){
   const L=lotesE(); if(!L.length) return "";
   const E=estab();
-  return `<h2>Lotes${E.superficie?` <span class="small muted">· ${f1(num(E.superficie))} ha</span>`:""}</h2><div class="card"><div class="list">${L.map(l=>{ const u=ubicLote(l), k=calcLote(l), r=ultRecorrida(l), d=diasDesde(u.desde);
-    return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b><span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l)+(d!=null?` · hace ${d} día${d===1?"":"s"}`:""):"Sin potrero asignado"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span>${l.aguadas?`<span class="small muted" style="display:block">Aguadas: ${esc(l.aguadas)}</span>`:""}${l.salida?`<span class="small muted" style="display:block">Salida prevista: ${fmtD(l.salida)}</span>`:""}${k.partos?`<span class="small muted" style="display:block">Partos ${k.partos} de ${k.vientres} vientres (${f1(k.paricion)}%)${k.muertosP?` · ${k.muertosP} muertos`:""}</span>`:""}${l.obs?`<span class="small" style="display:block">Nota: ${esc(l.obs)}</span>`:""}</span>${r?`<span class="chip ${r.pastura==="malo"?"bad":r.pastura==="regular"?"warn":"ok"}">Recorrido ${fmtD(r.fecha)}</span>`:`<span class="chip warn">Sin recorrida</span>`}</div>`; }).join("")}</div></div>`;
+  return `<h2>Lotes${E.superficie?` <span class="small muted">· ${f1(num(E.superficie))} ha</span>`:""}</h2><div class="card">${vistaLotes()}${listaLotes(L,l=>{ const u=ubicLote(l), k=calcLote(l), r=ultRecorrida(l), d=diasDesde(u.desde);
+    return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b><span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l)+(d!=null?` · hace ${d} día${d===1?"":"s"}`:""):"Sin potrero asignado"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span>${l.aguadas?`<span class="small muted" style="display:block">Aguadas: ${esc(l.aguadas)}</span>`:""}${l.salida?`<span class="small muted" style="display:block">Salida prevista: ${fmtD(l.salida)}</span>`:""}${k.partos?`<span class="small muted" style="display:block">Partos ${k.partos} de ${k.vientres} vientres (${f1(k.paricion)}%)${k.muertosP?` · ${k.muertosP} muertos`:""}</span>`:""}${l.obs?`<span class="small" style="display:block">Nota: ${esc(l.obs)}</span>`:""}</span>${r?`<span class="chip ${r.pastura==="malo"?"bad":r.pastura==="regular"?"warn":"ok"}">Recorrido ${fmtD(r.fecha)}</span>`:`<span class="chip warn">Sin recorrida</span>`}</div>`; })}</div>`;
 }
 function banners(){
   let h="";
@@ -1316,6 +1337,11 @@ function stockCard(){
     <div class="scroll"><table><thead><tr><th>Lote</th><th>Conteo</th><th>Fecha conteo</th><th>+</th><th>−</th><th>Actual</th></tr></thead><tbody>
       ${k.lotes.map(x=>`<tr><td>${esc(x.l.nombre)}</td><td>${f0(x.conteo)}</td><td>${x.l.stockTs?fmtD(x.l.stockTs.slice(0,10)):(x.l.id?`<span class="small muted">sin fecha</span>`:"")}</td><td>${x.mas?"+"+f0(x.mas):""}</td><td>${x.menos?"−"+f0(x.menos):""}</td><td><b>${f0(x.actual)}</b></td></tr>`).join("")}
     </tbody></table></div>
+    ${(()=>{ const P=stockPotrero(k); return `<div class="lbl" style="margin:12px 0 4px">Por potrero (cabezas actuales)</div>
+    <div class="scroll"><table><thead><tr><th>Potrero</th><th>Lotes</th>${P.cols.map(r=>`<th>${esc(r.c.nombre)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
+      ${P.filas.map(f=>`<tr><td>${esc(f.g.sin?"Sin potrero":f.g.p)}</td><td class="small">${esc(f.lotes.join(", "))}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.tot)}</b></td></tr>`).join("")}
+      <tr><td><b>Total</b></td><td></td>${P.cols.map(r=>`<td><b>${f0(r.actual)}</b></td>`).join("")}<td><b>${f0(k.tot)}</b></td></tr>
+    </tbody></table></div>`; })()}
     ${(()=>{ const M=stockMatriz(k); if(!M.cols.length) return ""; return `<div class="lbl" style="margin:12px 0 4px">Por lote y categoría (cabezas actuales)</div>
     <div class="scroll"><table><thead><tr><th>Lote</th>${M.cols.map(r=>`<th>${esc(r.c.nombre)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
       ${M.filas.map(f=>`<tr><td>${esc(f.x.l.nombre)}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.x.actual)}</b></td></tr>`).join("")}
@@ -1641,7 +1667,7 @@ function textoShare(k){
     if(d.share==="hoy"){ rs=eventos().filter(x=>(x.fecha||"").startsWith(todayStr())); const pt=rs.filter(x=>x.tipo==="parto"); t=`*${estab().nombre} · ${fmtD(todayStr())}*\nPartos: ${pt.length} (${pt.filter(x=>x.sexo==="M").length} M / ${pt.filter(x=>x.sexo==="H").length} H)${pt.filter(x=>x.estado==="muerto").length?` · muertos: ${pt.filter(x=>x.estado==="muerto").length}`:""}\n`+["muerte","novedad","pedido","lote","instal"].map(tp=>{ const x=rs.filter(r=>r.tipo===tp); return x.length?`${TIPOS[tp].pl}: ${x.map(r=>(r.tipo==="lote"?`${r.lote} ${({ingreso:"entrada",egreso:"salida"})[r.movimiento]||"control"}${r.pastura?" · pastura "+r.pastura:""}${r.remanente?" · remanente "+r.remanente:""}${r.aguada?" · aguada "+r.aguada:""}${r.categoria?" · "+r.categoria:""}${r.obs?" · "+r.obs:""}`:r.tipo==="instal"?`${r.resultado}${r.bebida?" · bebida "+r.bebida:""}${r.molino?" · molino "+r.molino:""}${r.alambrado?" · alambrado "+r.alambrado:""}`:(r.categoria||""))+(r.causa?" ("+r.causa+")":"")+(r.potrero?" en "+r.potrero:"")).join("; ")}\n`:""; }).join("")+`_Cargó: ${S.set.operario||"-"}_`; }
     else if(d.share==="camp"){ const k=calcCamp(S.campSel); t=`*${estab().nombre}${k.lo?" · "+k.lo.n:""} · campaña ${k.c}/${String(k.c+1).slice(2)}*\nPreñez: ${f1(k.prenez)}% (cabeza ${f1(k.pcab)}%)\nPartos: ${k.partos} · mortandad perinatal ${f1(k.mortPeri)}%\nDestete: ${f1(k.destete)}% · ${f0(k.pesoDest)} kg prom · ${f0(k.kgVaca)} kg/vaca entorada`; }
     else if(d.share==="idx"){ const k=calcIdx(S.campSel); t=`*${estab().nombre}${k.lo?" · "+k.lo.n:""} · índices campaña ${k.c}/${String(k.c+1).slice(2)}*\n`+[["Preñez",f1(k.prenez),"%"],["Preñez cabeza",f1(k.pcab),"%"],["Parición",f1(k.paricion),"%"],["Concentración 21 d",f1(k.conc21),"%"],["Intervalo entre partos",f0(k.iep)," d"],["Mort. perinatal",f1(k.mortPeri),"%"],["Mort. parto-destete",f1(k.mortDest),"%"],["Destete",f1(k.destete),"%"],["Peso destete",f0(k.pesoDest)," kg"],["Ajustado 205 d",f0(k.adj205)," kg"],["Kg/vaca entorada",f0(k.kgVaca)," kg"],["Kg destetados/ha",f0(k.kgHa)," kg"],["Carga",f1(k.evHa)," EV/ha"],["Producción",f0(k.prodHa)," kg/ha"],["Extracción",f1(k.extr),"%"],["Refugo",f1(k.refugo),"%"],["Reposición",f1(k.repos),"%"]].filter(x=>x[1]!=="—").map(x=>`${x[0]}: ${x[1]}${x[2]}`).join("\n"); }
-    else if(d.share==="stock"){ const E=estab(), k=stockCalc(E); t=`*${E.nombre} · stock ${fmtD(todayStr())}*\n`+k.filas.map(r=>`- ${r.c.nombre}: ${f0(r.actual)}`).join("\n")+`\n*Total: ${f0(k.tot)} cabezas*\n\nPor lote:\n`+(()=>{ const M=stockMatriz(k); return M.filas.map(f=>{ const d=M.cols.map((r,i)=>f.v[i]?`${r.c.nombre} ${f0(f.v[i])}`:"").filter(Boolean); return `- ${f.x.l.nombre}: ${f0(f.x.actual)}`+(d.length>1?` (${d.join(", ")})`:""); }).join("\n"); })(); }
+    else if(d.share==="stock"){ const E=estab(), k=stockCalc(E); t=`*${E.nombre} · stock ${fmtD(todayStr())}*\n`+k.filas.map(r=>`- ${r.c.nombre}: ${f0(r.actual)}`).join("\n")+`\n*Total: ${f0(k.tot)} cabezas*\n\nPor lote:\n`+(()=>{ const M=stockMatriz(k); return M.filas.map(f=>{ const d=M.cols.map((r,i)=>f.v[i]?`${r.c.nombre} ${f0(f.v[i])}`:"").filter(Boolean); return `- ${f.x.l.nombre}: ${f0(f.x.actual)}`+(d.length>1?` (${d.join(", ")})`:""); }).join("\n"); })()+`\n\nPor potrero:\n`+(()=>{ const P=stockPotrero(k); return P.filas.map(f=>`- ${potNom(f.g)}: ${f0(f.tot)} (${f.lotes.join(", ")})`).join("\n"); })(); }
     else if(d.share==="lotes"){ const P=S.loteP||{}; t=`*${estab().nombre} · lotes${P.desde?" desde "+fmtD(P.desde):""}${P.hasta?" hasta "+fmtD(P.hasta):""}*\n`+lotesE().map(l=>{ const k=calcLote(l,P.desde,P.hasta); return `- ${l.nombre}: ${k.partos} partos de ${k.vientres} vientres (${f1(k.paricion)}%) · mort. perinatal ${f1(k.mortPeri)}% · muertes adultos ${k.ma}`; }).join("\n"); }
     else if(d.share==="nov"){ const p=perNov(), L=novedadesDe(S.novPer); t=`*${estab().nombre} · novedades · ${p[1].toLowerCase()}*\n`+(L.length?L.map(e=>`- ${fmtD((e.fecha||"").slice(0,10))}${e.lote?" "+e.lote:""}${e.potrero?" (pot. "+e.potrero+")":""}: ${[e.categoria,e.obs].filter(Boolean).join(" · ")}`).join("\n"):"Sin novedades"); }
     else if(d.share==="rec"){ const L=recuentosDe(S.recMes); t=`*${estab().nombre} · recuentos de hacienda · ${mesTxt(S.recMes)}*\n`+(L.length?L.map(e=>`- ${fmtD((e.fecha||"").slice(0,10))} ${e.lote}: ${f0(num(e.cabezas)||0)} cab${e.detalle?" ("+e.detalle+")":""}`).join("\n"):"Sin recuentos"); }
@@ -1715,6 +1741,7 @@ function pdfBody(k){
     return kpisH([["Cabezas",f0(s.tot)],["Vientres",f0(s.vientres)],["EV",f1(s.ev)],...(ha?[["EV/ha",f1(s.ev/ha)]]:[])])
       +`<h2>Por categoría</h2>`+tbl(["Categoría","Conteo","Nacim.","Entradas","Muertes","Salidas","Actual"],s.filas.map(r=>[r.c.nombre,f0(r.conteo),r.nac?"+"+f0(r.nac):"",r.ent?"+"+f0(r.ent):"",r.mue?"−"+f0(r.mue):"",r.sal?"−"+f0(r.sal):"",f0(r.actual)]),["Total",f0(s.filas.reduce((a,r)=>a+r.conteo,0)),"","","","",f0(s.tot)])
       +`<h2>Por lote</h2>`+tbl(["Lote","Conteo","Fecha conteo","+","−","Actual"],s.lotes.map(x=>[x.l.nombre,f0(x.conteo),x.l.stockTs?fmtD(x.l.stockTs):"",x.mas?"+"+f0(x.mas):"",x.menos?"−"+f0(x.menos):"",f0(x.actual)]))
+      +(()=>{ const P=stockPotrero(s); return `<h2>Por potrero</h2>`+tbl(["Potrero","Lotes",...P.cols.map(r=>r.c.nombre),"Total"],P.filas.map(f=>[f.g.sin?"Sin potrero":f.g.p,f.lotes.join(", "),...f.v.map(v=>v?f0(v):""),f0(f.tot)]),["Total","",...P.cols.map(r=>f0(r.actual)),f0(s.tot)]); })()
       +(M.cols.length?`<h2>Por lote y categoría</h2>`+tbl(["Lote",...M.cols.map(r=>r.c.nombre),"Total"],M.filas.map(f=>[f.x.l.nombre,...f.v.map(v=>v?f0(v):""),f0(f.x.actual)]),["Total",...M.cols.map(r=>f0(r.actual)),f0(s.tot)]):""); }
   if(k==="lotes"){ const P=S.loteP||{};
     return (P.desde||P.hasta?`<p class="sub">Período: ${P.desde?"desde "+fmtD(P.desde):""} ${P.hasta?"hasta "+fmtD(P.hasta):""}</p>`:"")
@@ -2027,7 +2054,7 @@ function renderLotes(){
     <div class="kpi"><span>Carga EV cría</span><b>${haC?f1(LC.reduce((a,l)=>a+evLote(l),0)/haC):"—"}</b><small>EV/ha ${haTxt}</small></div>
     ${LK.length||num(E.superficieCorr)?`<div class="kpi"><span>Corrales / encierre</span><b>${f0(cabK)}</b><small>cabezas${haK?" en "+f1(haK)+" ha":""}</small></div>`:""}
   </div>
-  ${S.loteEd?formLoteEd(S.loteEd):`<div class="card">${L.length?`<div class="list">${L.map(l=>{ const u=ubicLote(l); return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b>${esCorral(l)?' <span class="small" style="opacity:.8">· corral</span>':""}<span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l):"Sin potrero"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span></span><button class="chip" data-led="${l.id}">Editar</button></div>`; }).join("")}</div>`:`<p class="muted" style="margin-top:0">Todavía no hay lotes. Agregá el primero con sus cabezas por categoría.</p>`}
+  ${S.loteEd?formLoteEd(S.loteEd):`<div class="card">${L.length?`${vistaLotes()}${listaLotes(L,l=>{ const u=ubicLote(l); return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b>${esCorral(l)?' <span class="small" style="opacity:.8">· corral</span>':""}<span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l):"Sin potrero"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span></span><button class="chip" data-led="${l.id}">Editar</button></div>`; })}`:`<p class="muted" style="margin-top:0">Todavía no hay lotes. Agregá el primero con sus cabezas por categoría.</p>`}
     <button class="btn solid block" data-lnew="1" style="margin-top:10px">Agregar lote</button></div>${recuentosCard()}`}
   <details class="card"><summary>Categorías del rodeo</summary>
     <p class="small muted">Se usan para cargar las cabezas de cada lote. Marcá las que cuentan como vientre para el % de parición. EV = equivalente vaca de cada categoría, para la carga en EV/ha.</p>
@@ -2187,6 +2214,7 @@ document.addEventListener("click", e=>{
   if(d.sub){ if(d.sub!==S.sub){ S.subHist=(S.subHist||[]).filter(x=>x!==d.sub); S.subHist.push(S.sub); if(S.subHist.length>20) S.subHist.shift(); } S.sub=d.sub; S.subPedida=true; render(); window.scrollTo(0,0); return; }
   if(d.subback){ const h=S.subHist||[]; let v=h.pop(); while(v===S.sub) v=h.pop(); S.sub=v||"resumen"; S.subPedida=true; render(); window.scrollTo(0,0); return; }
   if(d.lkback){ S.lockH=null; render(); return; }
+  if(d.verpot){ S.set.verPot=d.verpot; persist(); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.set!==undefined){
     const k=d.set, v=d.v;
     if(k==="loteF"){ if(!v) S.loteF=null; else { const a=loteFks().slice(), i=a.indexOf(v); i>=0?a.splice(i,1):a.push(v); S.loteF=a.length?a:null; } render(); return; }
