@@ -103,6 +103,7 @@ th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white
 th:first-child,td:first-child{text-align:left}
 th{font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scroll th:first-child,.scroll td:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:inset -1px 0 0 var(--line),4px 0 6px -4px rgba(0,0,0,.18)}
 .cal td,.cal th{padding:4px 2px;text-align:center;font-size:12px}
 .cal td:first-child,.cal th:first-child{text-align:left;font-size:13px;position:sticky;left:0;background:#fff;min-width:150px;white-space:normal}
 .cell{display:block;min-width:30px;height:30px;border-radius:7px;line-height:30px;font-weight:700;font-size:11px;border:0;padding:0;width:100%}
@@ -272,7 +273,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v55";
+const APP_VER = "rc-v56";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
