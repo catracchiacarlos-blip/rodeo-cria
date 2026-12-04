@@ -41,7 +41,7 @@ header small{display:block;font-size:12px;letter-spacing:.06em;text-transform:up
 .sync{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:6px 12px;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .dot{width:9px;height:9px;border-radius:50%;background:#7FD99A;display:inline-block}
 .dot.off{background:#F2B544}.dot.err{background:#FF7A6B}
-main{padding:14px 14px 110px;max-width:760px;margin:0 auto}
+main{padding:14px 14px 170px;max-width:760px;margin:0 auto}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs button{flex:1;border:0;background:none;padding:10px 4px 12px;font-size:14px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button[aria-current=page]{color:var(--brand2);font-weight:700}
@@ -273,7 +273,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v56";
+const APP_VER = "rc-v57";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1192,7 +1192,7 @@ function renderSavebar(){
   if(S.view!=="form"||!S.f){ sb.innerHTML=""; return; }
   const t=S.f.tipo, label=S.editId?"Guardar cambios":t==="tacto"?"Guardar y siguiente":["cc","destete","pesada","ia"].includes(t)?"Guardar y siguiente":"Guardar";
   if(t==="tacto"&&!S.editId){ sb.innerHTML=`<div class="savebar"><div class="in"><button class="btn block" data-back="1">Terminar tanda</button></div></div>`; return; }
-  sb.innerHTML=`<div class="savebar"><div class="in"><button class="btn solid" data-save="1">${label}</button></div></div>`;
+  sb.innerHTML=`<div class="savebar"><div class="in">${S.editId?`<button class="btn danger" data-del="${S.editId}" style="flex:0 0 auto;padding:0 18px">Borrar</button>`:""}<button class="btn solid" data-save="1">${label}</button></div></div>`;
 }
 
 /* ====================== oficina ====================== */
@@ -1324,7 +1324,7 @@ function stockCalc(E){
   const fuera=[], hace30=x=>{ const d=new Date(x.slice(0,10)+"T12:00"); d.setDate(d.getDate()-30); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
   const cuenta=e=>(e.tipo==="muerte")||(e.tipo==="hacienda"&&(SALIDAS.includes(e.mov)||ENTRADAS.includes(e.mov)||e.mov==="lote"))||(e.tipo==="parto"&&e.estado!=="muerto");
   eventos().forEach(e=>{
-    if(cuenta(e)&&e.tipo!=="parto"){ const l0=L.find(x=>matchLote(e,x));
+    if(cuenta(e)&&e.tipo!=="parto"&&!e.stkIgn){ const l0=L.find(x=>matchLote(e,x));
       if(l0&&l0.stockTs&&!((e.fecha||"")>l0.stockTs)&&(e.fecha||"")>=hace30(l0.stockTs)) fuera.push({e,l:l0,motivo:"antes"});
       else if(!l0&&e.mov!=="lote") fuera.push({e,l:null,motivo:"sinlote"}); }
     const t=e.tipo; let campo=null, n=0, cat=null;
@@ -1383,8 +1383,8 @@ function stockCard(){
     ${k.sinFecha.length?`<div class="banner" style="margin-top:8px">Sin fecha de conteo: ${k.sinFecha.map(esc).join(", ")}. A esos lotes se les suman y restan todos los movimientos cargados. Poné la fecha del conteo para contar solo lo cargado después.
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><input type="date" id="stk-fecha" value="${todayStr()}" style="max-width:200px"><button class="btn solid" data-stockfecha="1">Poner esta fecha a esos lotes</button></div></div>`:""}
     ${k.fuera.length?`<div class="banner" style="margin-top:8px"><b>Movimientos que no descuentan de ningún lote (${k.fuera.length})</b>
-      <div class="list" style="margin-top:6px">${k.fuera.map(({e,l,motivo})=>`<div class="item"><span class="grow"><b>${e.tipo==="muerte"?"Muerte":(MOVS.find(m=>m[0]===e.mov)||["",e.mov])[1]} · ${f0(num(e.cabezas)||1)} cab${e.categoria?" "+esc(e.categoria):""}</b><span class="small muted" style="display:block">${fmtDT(e.fecha)}${e.destino?" · "+esc(e.destino):""} · ${motivo==="antes"?`cargado antes del conteo del lote ${esc(l.nombre)} (${fmtDT(l.stockTs)})`:"sin lote: baja el total pero no el lote"}</span></span>${motivo==="antes"?`<button class="chip ok" data-stkantes="${e.id}">Descontar</button>`:""}<button class="chip" data-edit="${e.id}">Editar</button></div>`).join("")}</div>
-      <p class="small muted" style="margin:6px 0 0">"Descontar" pasa la fecha del conteo del lote a justo antes del movimiento. Si el conteo ya lo tenía descontado, no lo toques. "Sin lote": tocá Editar y elegí el lote.</p></div>`:""}
+      <div class="list" style="margin-top:6px">${k.fuera.map(({e,l,motivo})=>`<div class="item"><span class="grow"><b>${e.tipo==="muerte"?"Muerte":(MOVS.find(m=>m[0]===e.mov)||["",e.mov])[1]} · ${f0(num(e.cabezas)||1)} cab${e.categoria?" "+esc(e.categoria):""}</b><span class="small muted" style="display:block">${fmtDT(e.fecha)}${e.destino?" · "+esc(e.destino):""} · ${motivo==="antes"?`cargado antes del conteo del lote ${esc(l.nombre)} (${fmtDT(l.stockTs)})`:"sin lote: baja el total pero no el lote"}</span></span>${motivo==="antes"?`<button class="chip ok" data-stkantes="${e.id}">Descontar</button>`:""}<button class="chip" data-stkign="${e.id}">Ignorar</button><button class="chip" data-edit="${e.id}">Editar</button><button class="chip bad" data-del="${e.id}">Borrar</button></div>`).join("")}</div>
+      <p class="small muted" style="margin:6px 0 0">"Descontar" pasa la fecha del conteo del lote a justo antes del movimiento. Si el conteo ya lo tenía descontado, no lo toques. "Sin lote": tocá Editar y elegí el lote. "Ignorar" deja el registro pero saca el aviso. "Borrar" lo elimina (para pruebas o cargas mal hechas).</p></div>`:""}
     <p class="small muted" style="margin:8px 0 0">Actual = conteo del lote + nacimientos (partos vivos) + entradas − muertes − salidas cargadas después de la fecha del conteo. Al volver a contar, actualizá las cabezas del lote: la fecha del conteo pasa a ser ese día.</p>
     ${btnsInf("stock")}</div>`;
 }
@@ -2474,6 +2474,7 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
   if(d.copyx){ S.copyTxt=null; render(); return; }
   if(d.ajok){ guardarAjustes(); return; }
   if(d.stockfecha){ const f=$("#stk-fecha").value; if(!f){ toast("Elegí la fecha"); return; } const E=estab(); let n=0; (E.lotes||[]).forEach(l=>{ if(!l.borrado&&!l.stockTs){ l.stockTs=f+"T00:00"; n++; } }); saveEstab(E); toast(`Fecha de conteo puesta a ${n} lote${n===1?"":"s"}`); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+  if(d.stkign){ const e=eventos().find(x=>x.id===d.stkign); if(e){ e.stkIgn=true; put(e); toast("Aviso ignorado"); render(); } return; }
   if(d.stkantes){ const e=eventos().find(x=>x.id===d.stkantes); const E=estab(); const l=e&&(E.lotes||[]).find(x=>!x.borrado&&matchLote(e,x)); if(!l){ toast("No encuentro el lote"); return; }
     const t=new Date((e.fecha||"").slice(0,16)); t.setMinutes(t.getMinutes()-1); l.stockTs=`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}T${pad(t.getHours())}:${pad(t.getMinutes())}`;
     saveEstab(E); _stk={t:0,k:null}; toast(`Lote ${l.nombre}: conteo al ${fmtDT(l.stockTs)}`); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
