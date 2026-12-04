@@ -171,6 +171,7 @@ svg text{font-family:system-ui,sans-serif}
 <main id="app"></main>
 <div id="savebar"></div>
 <nav class="tabs" id="tabs">
+  <button data-tab="rebano"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Rebaño</button>
   <button data-tab="campo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/></svg>Campo</button>
   <button data-tab="manga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v16M20 4v16M4 8h16M4 16h16M10 8v8M14 8v8"/></svg>Manga</button>
   <button data-tab="oficina"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Oficina</button>
@@ -271,7 +272,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v54";
+const APP_VER = "rc-v55";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -307,7 +308,7 @@ const S = {
   outbox:{},       // id -> true (pendientes de subir)
   set:{api:"", codigo:"", operario:"", estab:"", potrero:"", lote:""},
   lastSync:0, syncState:"idle", syncErr:"",
-  tab:"campo", view:"home", f:null, sub:"resumen",
+  tab:"rebano", view:"home", f:null, sub:"resumen",
   base:{},         // id -> última versión de cada configuración que vino del servidor
   unl:{},          // estab -> {campo,manga,oficina}: clave con la que se desbloqueó en este celular
   serie:[], q:"", filt:null, campSel:null, calYear:new Date().getFullYear(), editId:null, imp:null
@@ -1055,6 +1056,11 @@ function renderHome(){
   const ev=eventos(), hoy=todayStr();
   const hoyEv=ev.filter(e=>(e.fecha||"").startsWith(hoy));
   const partos=hoyEv.filter(e=>e.tipo==="parto");
+  // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
+  if(S.tab==="rebano"){
+    if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
+    return `${banners()}<h1>Rebaño</h1>${stockCard()}${novedadesCard()}`;
+  }
   if(S.tab==="campo") return `${banners()}
     <h1>Campo</h1>
     <div class="grid">
@@ -1701,14 +1707,14 @@ function textoShare(k){
   return t;
 }
 /* ----- períodos rápidos ----- */
-const PERIODOS=[["semana","Última semana",7],["mes","Último mes",30],["anio","Último año",365]];
+const PERIODOS=[["dia","Último día",1],["semana","Última semana",7],["mes","Último mes",30],["anio","Último año",365]];
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 function desdeDias(n){ const d=new Date(); d.setDate(d.getDate()-n); return ymd(d); }
 const mesTxt = m => m ? `${MESES_L[Number(m.slice(5,7))-1]} ${m.slice(0,4)}` : "todos los meses";
 /* ----- novedades (recorridas con novedad o detalle, y novedades viejas) ----- */
-const perNov = () => PERIODOS.find(x=>x[0]===S.novPer)||PERIODOS[0];
+const perNov = () => PERIODOS.find(x=>x[0]===(S.novPer||"semana"))||PERIODOS[1];
 function novedadesDe(per){
-  const p=PERIODOS.find(x=>x[0]===per)||PERIODOS[0], desde=desdeDias(p[2]);
+  const p=PERIODOS.find(x=>x[0]===(per||"semana"))||PERIODOS[1], desde=desdeDias(p[2]);
   return eventos().filter(e=>(e.tipo==="novedad"||(e.tipo==="lote"&&!e.auto&&(e.categoria||String(e.obs||"").trim())))&&(e.fecha||"").slice(0,10)>=desde)
     .sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
 }
