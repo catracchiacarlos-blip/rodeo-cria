@@ -278,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v69";
+const APP_VER = "rc-v70";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -431,7 +431,7 @@ function listaLotes(L,itemFn,oficina){
   const pf=g=>P.filas.find(f=>f.g.sin===g.sin&&norm(f.g.p)===norm(g.p));
   const cats=catsE();
   const partes=g=>{ const f=pf(g); if(!f) return []; return f.items.filter(it=>!g.items.some(l=>l.id===it.x.l.id)&&it.v.some(Boolean)).map(it=>{ const d=P.cols.map((r,i)=>it.v[i]?`${f0(it.v[i])} ${r.c.nombre.toLowerCase()}`:"").filter(Boolean).join(", ");
-    return `<div class="item"><span class="grow"><b>${esc(it.x.l.nombre)}</b> <span class="small muted">· parte del lote</span><span class="small" style="display:block">${d}</span><span class="small muted" style="display:block">El resto del lote está en el potrero ${esc(it.x._u.potrero||"")}</span></span></div>`; }); };
+    return `<div class="item"><span class="grow"><b>${esc(it.x.l.nombre)}</b> <span class="small muted">· parte del lote</span><span class="small" style="display:block">${d}</span><span class="small muted" style="display:block">El resto del lote está ${it.x._u.potrero?"en el potrero "+esc(it.x._u.potrero):"sin potrero"}</span></span></div>`; }); };
   return G.map(g=>{ const f=pf(g), ex=partes(g);
     const head=f?potHeadN(g,f.tot,f.ev,f.n):potHead(g,g.items);
     const fuera=l=>{ const x=k.lotes.find(y=>y.l.id===l.id); if(!x||!x.frag) return ""; const o=Object.entries(x.frag).filter(([kk,c])=>kk!==norm(g.p)&&Object.values(c).some(v=>v>0)); if(!o.length) return "";
@@ -450,8 +450,9 @@ function stockPotrero(k){
     const v=M.cols.map((r,i)=>items.reduce((a,f)=>a+f.v[i],0)), tot=v.reduce((a,b)=>a+b,0);
     return {g,n:items.filter(f=>f.x.l.id).length,v,tot,ev:M.cols.reduce((a,r,i)=>a+v[i]*(r.extra?1:catEv(r.c)),0),ha:g.sin?null:potHa(g.p),lotes:items.map(f=>f.x.l.nombre),items}; })};
 }
+const SINPOT="Sin potrero", potKey = p => { p=String(p||"").trim(); return !p||p===SINPOT?"~":norm(p); };
 /* cabezas por categoría en cada potrero (para el pase de animales entre potreros) */
-function stockEnPotrero(p){ const k=stockCalc(), key=norm(String(p||"").trim()); const out={};
+function stockEnPotrero(p){ const k=stockCalc(), key=potKey(p); const out={};
   k.lotes.forEach(x=>{ const c=(x.frag||{})[key]; if(c) Object.entries(c).forEach(([id,n])=>{ if(n) out[id]=(out[id]||0)+n; }); }); return {k,out}; }
 function ultRecorrida(l){ return eventos().filter(e=>e.tipo==="lote"&&matchLote(e,l)).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]||null; }
 function calcLote(l,desde,hasta){
@@ -818,20 +819,23 @@ function potDestLote(f){
   return fld("Potrero adonde van", inp("potrero",f.potrero,{ph:"Potrero"}))+potrerosRecientes(f)+av;
 }
 /* pase de animales entre potreros: categoría y cabezas de un potrero a otro (el lote queda igual) */
-function tpLotes(f){ const {k}=stockEnPotrero(f.potreroDesde), key=norm(String(f.potreroDesde||"").trim());
+function tpLotes(f){ const {k}=stockEnPotrero(f.potreroDesde), key=potKey(f.potreroDesde);
   const C=catsE(), c=C.find(x=>x.nombre===f.categoria);
   return k.lotes.filter(x=>x.l.id&&x.frag&&x.frag[key]&&(c?(x.frag[key][c.id]||0)>0:Object.values(x.frag[key]).some(v=>v>0))).sort((a,b)=>c?(b.frag[key][c.id]||0)-(a.frag[key][c.id]||0):0); }
 function formTraspot(f){
-  const k=stockCalc(), P=stockPotrero(k), con=P.filas.filter(x=>!x.g.sin&&x.tot>0);
+  const k=stockCalc(), P=stockPotrero(k), totP=n=>{ const r=P.filas.find(x=>n===SINPOT?x.g.sin:(!x.g.sin&&norm(x.g.p)===norm(n))); return r?r.tot:0; };
+  const ops=[...potrerosE(), ...P.filas.filter(x=>!x.g.sin).map(x=>x.g.p)].filter((n,i,a)=>a.findIndex(y=>norm(y)===norm(n))===i).sort((a,b)=>(totP(b)>0)-(totP(a)>0)||a.localeCompare(b,"es",{numeric:true}));
+  if(totP(SINPOT)>0) ops.push(SINPOT);
   const {out}=stockEnPotrero(f.potreroDesde), C=catsE(), cats=[...C.filter(c=>out[c.id]>0),...C.filter(c=>!(out[c.id]>0))];   // todas las categorías; primero las que hay en ese potrero
   const Ls=f.potreroDesde&&f.categoria?tpLotes(f):[];
   return `<h1>${f._mover?"Mover animales de potrero":"Entradas y salidas de hacienda"}</h1>
   ${f._mover?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
-  ${fld("Desde el potrero",con.length?`<div class="chips">${con.map(x=>`<button type="button" class="chip ${norm(f.potreroDesde||"")===norm(x.g.p)?"ok":""}" data-set="potreroDesde" data-v="${esc(x.g.p)}">${esc(x.g.p)} · ${f0(x.tot)} cab</button>`).join("")}</div>`:`<p class="small muted">No hay potreros con animales. Cargalos en Oficina → Lotes.</p>`)}
+  ${fld("Potrero de salida (de dónde salen)", inp("potreroDesde",f.potreroDesde,{ph:"Potrero"}))}
+  ${ops.length?`<div class="chips" style="margin:-6px 0 14px">${ops.map(n=>`<button type="button" class="chip ${potKey(f.potreroDesde)===potKey(n)&&f.potreroDesde?"ok":""}" data-set="potreroDesde" data-v="${esc(n)}">${esc(n)} · ${f0(totP(n))} cab</button>`).join("")}</div>`:""}
   ${fld("Categoría",`<div class="chips">${cats.map(c=>`<button type="button" class="chip ${f.categoria===c.nombre?"ok":""}" data-set="categoria" data-v="${esc(c.nombre)}"${f.potreroDesde&&!(out[c.id]>0)?' style="opacity:.55"':""}>${esc(c.nombre)}${f.potreroDesde?` (${f0(out[c.id]||0)})`:""}</button>`).join("")}</div>`,f.potreroDesde?"Entre paréntesis, las que hay hoy en ese potrero.":"")}
   ${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}
   ${Ls.length>1?fld("De qué lote",`<div class="chips">${Ls.map(x=>`<button type="button" class="chip ${f.loteId===x.l.id?"ok":""}" data-set="loteTp" data-v="${x.l.id}">${esc(x.l.nombre)}</button>`).join("")}</div>`,"Hay varios lotes con esa categoría en el potrero."):""}
-  ${fld("Hacia el potrero", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
+  ${fld("Potrero de destino (adónde van)", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
   <p class="small muted" style="margin-top:-6px">Los animales siguen en su lote; solo cambian de potrero. Así el stock por potrero queda al día.</p>
   ${fld("Fecha", inp("fecha",f.fecha,{type:"datetime-local"}))}
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
@@ -948,7 +952,7 @@ function construir(f){
     if(f.tipo==="lote") r.resultado=f.movimiento||"control";
     if(f.tipo==="entore"){ r.resultado=f.movimiento||"inicio"; if(r.vientres!=null) r.vientres=num(r.vientres); if(r.toros!=null) r.toros=num(r.toros); }
     if(r.haParcela!=null) r.haParcela=num(r.haParcela);
-    if(f.tipo==="hacienda"&&f.mov==="traspot") r.destino=`potrero ${String(f.potrero||"").trim()} (desde el ${String(f.potreroDesde||"").trim()})`;
+    if(f.tipo==="hacienda"&&f.mov==="traspot") r.destino=`potrero ${String(f.potrero||"").trim()} (${f.potreroDesde===SINPOT?"estaban sin potrero":"desde el "+String(f.potreroDesde||"").trim()})`;
     if(f.tipo==="hacienda"&&f.mov==="lote"){ const ld=loteById(f.loteDestId); if(ld){ r.loteDest=ld.nombre; r.destino="lote "+ld.nombre; } } else delete r.loteDestId;
     if(f.tipo==="hacienda"){ r.resultado=f.mov; r.kgTot=num(f.kg)||(num(f.pesoProm)&&num(f.cabezas)?num(f.pesoProm)*num(f.cabezas):null); if(num(f.pesoProm)) r.pesoProm=num(f.pesoProm); }
     if(f.tipo==="instal") r.resultado = (["regular","malo"].includes(f.bebida)||["falla","parado"].includes(f.molino)||["regular","malo"].includes(f.alambrado)) ? "con problemas" : "ok";
@@ -983,7 +987,7 @@ function validar(f){
   if(f.tipo==="entore" && !String(f.lote||"").trim() && !num(f.vientres)) return "Elegí el lote o poné los vientres";
   if(f.tipo==="entore" && (f.movimiento||"inicio")==="inicio" && (f.servicio||"natural")==="natural" && !num(f.toros)) return "Faltan los toros que entran";
   if(f.tipo==="hacienda" && !f.mov) return "Elegí el movimiento";
-  if(f.tipo==="hacienda" && f.mov==="traspot"){ if(!String(f.potreroDesde||"").trim()) return "Elegí de qué potrero salen"; if(!f.categoria) return "Elegí la categoría"; const n=num(f.cabezas); if(!(n>=1)) return "Faltan las cabezas";
+  if(f.tipo==="hacienda" && f.mov==="traspot"){ if(!String(f.potreroDesde||"").trim()) return "Elegí el potrero de salida"; if(!f.categoria) return "Elegí la categoría"; const n=num(f.cabezas); if(!(n>=1)) return "Faltan las cabezas";
     if(!String(f.potrero||"").trim()) return "Falta el potrero adonde van"; if(norm(f.potrero)===norm(f.potreroDesde)) return "Es el mismo potrero";
     const c=catsE().find(x=>x.nombre===f.categoria), disp=c?(stockEnPotrero(f.potreroDesde).out[c.id]||0):0; if(n>disp) return disp?`En el potrero ${f.potreroDesde} hay ${f0(disp)} ${f.categoria.toLowerCase()}`:`En el potrero ${f.potreroDesde} no hay ${f.categoria.toLowerCase()} cargados. Revisá el conteo en Oficina → Lotes`;
     if(!tpLotes(f).length) return "No encuentro el lote de esos animales"; return ""; }
@@ -1439,7 +1443,7 @@ function stockCalc(E,hasta){
   eventos().filter(e=>e.tipo==="hacienda"&&e.mov==="traspot"&&(!hasta||(e.fecha||"").slice(0,10)<=hasta)).sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")).forEach(e=>{
     const x=lotes.find(y=>y.l.id&&matchLote(e,y.l)); if(!x) return; const n=num(e.cabezas)||0; if(!n) return;
     if(x._u.desde && (e.fecha||"")<x._u.desde) return; if(x.l.stockTs && (e.fecha||"")<x.l.stockTs) return;   // vale si es del momento del conteo o después
-    const cid=catDe(e.categoria||"",x.l,true), a=pk(e.potreroDesde), b=pk(e.potrero);
+    const cid=catDe(e.categoria||"",x.l,true), a=e.potreroDesde===SINPOT?"~":pk(e.potreroDesde), b=pk(e.potrero);
     x.frag[a]=x.frag[a]||{}; x.frag[b]=x.frag[b]||{}; x.frag[a][cid]=(x.frag[a][cid]||0)-n; x.frag[b][cid]=(x.frag[b][cid]||0)+n;
   });
   lotes.forEach(x=>{ Object.keys(x.frag).forEach(k=>{ const t=Object.values(x.frag[k]).reduce((a,v)=>a+v,0); if(!t && Object.keys(x.frag).length>1 && k!==pk(x._u.potrero)) delete x.frag[k]; }); });
