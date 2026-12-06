@@ -278,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v61";
+const APP_VER = "rc-v62";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -416,14 +416,17 @@ function potrerosCard(){
   </details>`;
 }
 function potGuardar(n,ha){ const E=estab(); n=String(n||"").trim(); if(!n) return; E.potreros=(E.potreros||[]).slice(); const id=potId(n), i=E.potreros.findIndex(x=>x.id===id), r={id,nombre:n,ha:num(ha)}; if(i>=0) E.potreros[i]=r; else E.potreros.push(r); saveEstab(E); }
-const verPot = () => S.set.verPot==="potrero";
+const verPot = () => S.set.verPot!=="lote";   // por defecto se ve por potrero
 const vistaLotes = () => `<div class="seg" style="margin:0 0 10px"><button type="button" data-verpot="lote" aria-pressed="${!verPot()}">Por lote</button><button type="button" data-verpot="potrero" aria-pressed="${verPot()}">Por potrero</button></div>`;
 function potHead(g,Ls){ const cab=Ls.reduce((a,l)=>{ const x=stockLote(l); return a+(x?x.actual:cabLote(l)); },0), ev=Ls.reduce((a,l)=>a+evLote(l),0);
   return `<div class="lbl" style="margin:12px 0 4px;color:var(--ink,inherit)">${esc(potNom(g))} <span class="small muted" style="text-transform:none;letter-spacing:0;font-weight:400">· ${Ls.length} lote${Ls.length===1?"":"s"} · ${f0(cab)} cab · ${f1(ev)} EV${cargaPotTxt(g,cab,ev)}</span></div>`; }
 /* lista de lotes: plana o agrupada por potrero */
-function listaLotes(L,itemFn){
+function listaLotes(L,itemFn,oficina){
   if(!verPot()) return `<div class="list">${L.map(itemFn).join("")}</div>`;
-  return gruposPotrero(L,l=>l).map(g=>potHead(g,g.items)+`<div class="list">${g.items.map(itemFn).join("")}</div>`).join("");
+  const G=gruposPotrero(L,l=>l);
+  potrerosE().forEach(n=>{ if(!G.some(g=>!g.sin&&norm(g.p)===norm(n))) G.push({p:n,sin:false,items:[]}); });   // potreros sin animales también
+  G.sort((a,b)=>(a.sin-b.sin)||a.p.localeCompare(b.p,"es",{numeric:true}));
+  return G.map(g=>potHead(g,g.items)+(g.items.length?`<div class="list">${g.items.map(itemFn).join("")}</div>`:`<div class="item"><span class="grow small muted">Sin animales</span>${oficina?`<button class="chip" data-lnewpot="${esc(g.p)}">Agregar lote</button>`:""}</div>`)).join("");
 }
 /* stock agrupado por potrero: cabezas actuales por categoría */
 function stockPotrero(k){
@@ -2100,8 +2103,8 @@ function renderLotes(){
     <div class="kpi"><span>Carga EV cría</span><b>${haC?f1(LC.reduce((a,l)=>a+evLote(l),0)/haC):"—"}</b><small>EV/ha ${haTxt}</small></div>
     ${LK.length||num(E.superficieCorr)?`<div class="kpi"><span>Corrales / encierre</span><b>${f0(cabK)}</b><small>cabezas${haK?" en "+f1(haK)+" ha":""}</small></div>`:""}
   </div>
-  ${S.loteEd?formLoteEd(S.loteEd):`<div class="card">${L.length?`${vistaLotes()}${listaLotes(L,l=>{ const u=ubicLote(l); return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b>${esCorral(l)?' <span class="small" style="opacity:.8">· corral</span>':""}<span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l):"Sin potrero"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span></span><button class="chip" data-led="${l.id}">Editar</button></div>`; })}`:`<p class="muted" style="margin-top:0">Todavía no hay lotes. Agregá el primero con sus cabezas por categoría.</p>`}
-    <button class="btn solid block" data-lnew="1" style="margin-top:10px">Agregar lote</button></div>${potrerosCard()}${recuentosCard()}`}
+  ${S.loteEd?formLoteEd(S.loteEd):`<div class="card">${L.length||potrerosE(E).length?`${vistaLotes()}${listaLotes(L,l=>{ const u=ubicLote(l); return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b>${esCorral(l)?' <span class="small" style="opacity:.8">· corral</span>':""}<span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l):"Sin potrero"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span></span><button class="chip" data-led="${l.id}">Editar</button></div>`; },true)}`:`<p class="muted" style="margin-top:0">Todavía no hay potreros ni lotes. Empezá por el potrero; el lote dejalo vacío si no tiene animales. Agregá el primero con sus cabezas por categoría.</p>`}
+    <button class="btn solid block" data-lnew="1" style="margin-top:10px">Agregar potrero / lote</button></div>${potrerosCard()}${recuentosCard()}`}
   <details class="card"><summary>Categorías del rodeo</summary>
     <p class="small muted">Se usan para cargar las cabezas de cada lote. Marcá las que cuentan como vientre para el % de parición. EV = equivalente vaca de cada categoría, para la carga en EV/ha.</p>
     ${catsE(E).map(c=>`<div class="item"><input type="text" data-catn="${c.id}" value="${esc(c.nombre)}" style="flex:1"><label class="small" style="display:flex;gap:4px;align-items:center;white-space:nowrap">EV <input type="text" inputmode="decimal" autocomplete="off" data-catev="${c.id}" value="${String(catEv(c)).replace(".",",")}" style="width:76px;min-height:40px;padding:6px"></label><label class="small" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" data-catv="${c.id}" ${c.vientre?"checked":""}> Vientre</label><button class="chip bad" data-catdel="${c.id}">Quitar</button></div>`).join("")}
@@ -2115,10 +2118,12 @@ function renderLotes(){
   ${btnsInf("lotes")}`:""}`;
 }
 function formLoteEd(l){
-  return `<div class="card"><h3 style="margin-top:0">${l._nuevo?"Nuevo lote":"Editar lote"}</h3>
-    ${fld("Nombre del lote",`<input type="text" id="le-nombre" value="${esc(l.nombre||"")}" placeholder="Ej. Vacas 1° servicio">`)}
+  const hp=l.potrero?potHa(l.potrero):null;
+  return `<div class="card"><h3 style="margin-top:0">${l._nuevo?"Nuevo potrero / lote":"Editar lote"}</h3>
+    <div class="row2">${fld("Potrero",`<input type="text" id="le-potrero" list="dl-potreros" value="${esc(l.potrero||"")}" placeholder="Elegí o escribí"><datalist id="dl-potreros">${potrerosE().map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`)}${fld("Ha del potrero",`<input type="text" inputmode="decimal" autocomplete="off" id="le-hapot" value="${hp!=null?String(hp).replace(".",","):""}" placeholder="Opcional">`)}</div>
+    ${fld("Lote",`<input type="text" id="le-nombre" value="${esc(l.nombre||"")}" placeholder="Ej. Vacas 1° servicio">`,l._nuevo?"Dejalo vacío si el potrero no tiene animales: se guarda solo el potrero.":"")}
     <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="le-corral" ${l.corral?"checked":""} style="width:22px;height:22px"> Lote de corral / encierre (no cuenta en la carga ni en la superficie de cría)</label>
-    <div class="row2">${fld("Potrero",`<input type="text" id="le-potrero" value="${esc(l.potrero||"")}">`)}${fld("Parcela",`<input type="text" id="le-parcela" value="${esc(l.parcela||"")}" placeholder="Opcional">`)}</div>
+    <div class="row2">${fld("Parcela",`<input type="text" id="le-parcela" value="${esc(l.parcela||"")}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Ha del lote",`<input type="text" inputmode="decimal" autocomplete="off" id="le-ha" value="${l.ha??""}">`)}${fld("Ha de la parcela",`<input type="text" inputmode="decimal" autocomplete="off" id="le-haparcela" value="${l.haParcela??""}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Tipo de pastura",`<input type="text" id="le-pastura" list="dl-pasturas" value="${esc(l.pastura||"")}" placeholder="Elegí o escribí"><datalist id="dl-pasturas">${PASTURAS.map(x=>`<option value="${x}">`).join("")}</datalist>`)}${fld("Carga posible (cab/ha)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-cargamax" value="${l.cargaMax??""}">`)}</div>
     ${fld("Aguadas",`<input type="text" id="le-aguadas" value="${esc(l.aguadas||"")}" placeholder="Ej. molino y 2 bebederos">`)}
@@ -2130,7 +2135,16 @@ function formLoteEd(l){
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn solid" data-lsave="1">Guardar lote</button><button class="btn" data-lcancel="1">Cancelar</button>${l._nuevo?"":`<button class="btn danger" data-ldel="1">Quitar lote</button>`}</div></div>`;
 }
 function guardarLote(){
-  const l=S.loteEd, n=$("#le-nombre").value.trim(); if(!n){ toast("Poné un nombre al lote"); return; }
+  const l=S.loteEd, n=$("#le-nombre").value.trim(), pot=$("#le-potrero").value.trim(), haP=$("#le-hapot").value.trim();
+  if(!n){
+    const conCab=catsE().some(c=>num($("#le-c-"+c.id).value));
+    if(!l._nuevo){ toast("Poné un nombre al lote (o tocá Quitar lote)"); return; }
+    if(conCab){ toast("Tiene animales: poné el nombre del lote"); return; }
+    if(!pot){ toast("Poné el potrero"); return; }
+    const r0=potRec(pot); potGuardar(pot, haP!==""?haP:(r0?r0.ha:null));
+    S.loteEd=null; persist(); toast(`Potrero ${pot} guardado, sin lote`); render(); return;
+  }
+  if(pot){ const r0=potRec(pot); if(haP!==""||!r0) potGuardar(pot, haP!==""?haP:null); }
   const E=estab(); E.lotes=E.lotes||[];
   if(E.lotes.some(x=>x.id!==l.id&&!x.borrado&&norm(x.nombre)===norm(n))){ toast("Ya hay un lote con ese nombre"); return; }
   const comp={}; catsE(E).forEach(c=>{ const v=num($("#le-c-"+c.id).value); if(v) comp[c.id]=v; });
@@ -3008,6 +3022,7 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
   if(d.catadd){ const n=$("#cat-nuevo").value.trim(); if(!n) return; const E=estab(); E.cats=JSON.parse(JSON.stringify(catsE(E))); if(E.cats.some(c=>norm(c.nombre)===norm(n))){ toast("Esa categoría ya existe"); return; } E.cats.push({id:"c-"+uid(),nombre:n}); saveEstab(E); render(); return; }
   if(d.catdel){ if(!armar(b,"¿Quitar?")) return; const E=estab(); E.cats=JSON.parse(JSON.stringify(catsE(E))).filter(c=>c.id!==d.catdel); saveEstab(E); render(); return; }
   if(d.lnew){ S.loteEd={id:"l-"+uid(),_nuevo:true,comp:{}}; render(); return; }
+  if(d.lnewpot){ S.loteEd={id:"l-"+uid(),_nuevo:true,comp:{},potrero:d.lnewpot}; render(); window.scrollTo(0,0); return; }
   if(d.led){ const l=loteById(d.led); if(l){ S.loteEd=JSON.parse(JSON.stringify(l)); render(); window.scrollTo(0,0); } return; }
   if(d.lcancel){ if(!armar(b,"Tocá de nuevo: se pierde lo cargado")) return; S.loteEd=null; persist(); render(); return; }
   if(d.lsave){ guardarLote(); return; }
