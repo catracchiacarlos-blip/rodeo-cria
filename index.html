@@ -278,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v63";
+const APP_VER = "rc-v64";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -793,8 +793,8 @@ function ubicAviso(f){
 }
 const menos1min = s => { const d=new Date(s); if(isNaN(d)) return s; d.setMinutes(d.getMinutes()-1); const z=n=>String(n).padStart(2,"0"); return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
 function formHacienda(f){
-  if(f.mov==="potrero") return `<h1>Entradas y salidas de hacienda</h1>
-  ${fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
+  if(f.mov==="potrero") return `<h1>${f._mover?"Mover lote / potrero":"Entradas y salidas de hacienda"}</h1>
+  ${f._mover?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
   ${lotePick(f)}
   ${ubicAviso({...f,movimiento:"ingreso"})}
   <div class="row2">${fld("Potrero de destino", inp("potrero",f.potrero,{ph:"Potrero"}))}${fld("Parcela", inp("parcela",f.parcela,{ph:"Opcional"}))}</div>${potrerosRecientes(f)}
@@ -1095,6 +1095,7 @@ function renderHome(){
       <button class="big" data-new="pedido"><b>Pedidos${lk("campo","pedido")}</b><span>Lo que hace falta en el campo</span></button>
       <button class="big" data-new="instal"><b>Bebidas y molino${lk("campo","instal")}</b><span>Bebidas, molino y alambrados</span></button>
       <button class="big" data-new="hacienda"><b>Entradas y salidas${lk("campo","hacienda")}</b><span>Venta, refugo, compra, traslado</span></button>
+      <button class="big wide" data-mover="1"><b>Mover lote / potrero${lk("campo","hacienda")}</b><span>Marcás el lote y el potrero de destino</span></button>
     </div>
     ${pedidosPend()}
     ${lotesCampo()}
@@ -1122,7 +1123,7 @@ function lotesCampo(){
   const L=lotesE(); if(!L.length) return "";
   const E=estab();
   return `<h2>Lotes${E.superficie?` <span class="small muted">· ${f1(num(E.superficie))} ha</span>`:""}</h2><div class="card">${vistaLotes()}${listaLotes(L,l=>{ const u=ubicLote(l), k=calcLote(l), r=ultRecorrida(l), d=diasDesde(u.desde);
-    return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b><span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l)+(d!=null?` · hace ${d} día${d===1?"":"s"}`:""):"Sin potrero asignado"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span>${l.aguadas?`<span class="small muted" style="display:block">Aguadas: ${esc(l.aguadas)}</span>`:""}${l.salida?`<span class="small muted" style="display:block">Salida prevista: ${fmtD(l.salida)}</span>`:""}${k.partos?`<span class="small muted" style="display:block">Partos ${k.partos} de ${k.vientres} vientres (${f1(k.paricion)}%)${k.muertosP?` · ${k.muertosP} muertos`:""}</span>`:""}${l.obs?`<span class="small" style="display:block">Nota: ${esc(l.obs)}</span>`:""}</span>${r?`<span class="chip ${r.pastura==="malo"?"bad":r.pastura==="regular"?"warn":"ok"}">Recorrido ${fmtD(r.fecha)}</span>`:`<span class="chip warn">Sin recorrida</span>`}</div>`; })}</div>`;
+    return `<div class="item"><span class="grow"><b>${esc(l.nombre)}</b><span class="small muted" style="display:block">${u.potrero?ubicTxt(u,l)+(d!=null?` · hace ${d} día${d===1?"":"s"}`:""):"Sin potrero asignado"}${l.ha?" · "+f1(num(l.ha))+" ha lote":""}${l.pastura?" · "+esc(l.pastura):""}${cargaTxt(l)}</span><span class="small" style="display:block">${compTxt(l)}</span>${l.aguadas?`<span class="small muted" style="display:block">Aguadas: ${esc(l.aguadas)}</span>`:""}${l.salida?`<span class="small muted" style="display:block">Salida prevista: ${fmtD(l.salida)}</span>`:""}${k.partos?`<span class="small muted" style="display:block">Partos ${k.partos} de ${k.vientres} vientres (${f1(k.paricion)}%)${k.muertosP?` · ${k.muertosP} muertos`:""}</span>`:""}${l.obs?`<span class="small" style="display:block">Nota: ${esc(l.obs)}</span>`:""}</span>${r?`<span class="chip ${r.pastura==="malo"?"bad":r.pastura==="regular"?"warn":"ok"}">Recorrido ${fmtD(r.fecha)}</span>`:`<span class="chip warn">Sin recorrida</span>`}<button class="chip" data-mover="${l.id}">Mover</button></div>`; })}</div>`;
 }
 function banners(){
   let h="";
@@ -2957,6 +2958,7 @@ document.addEventListener("click", e=>{
   if(d.cqborrar){ S.chat=[]; try{ speechSynthesis.cancel(); }catch(_){} render(); return; }
   if(d.cqver){ S.chat=[]; render(); return; }
   if(d.new){ nuevo(d.new); return; }
+  if(d.mover){ const id=d.mover!=="1"&&loteById(d.mover)?d.mover:""; nuevo("hacienda",{mov:"potrero",_mover:1,potrero:"",parcela:"",loteIds:id?[id]:[],loteId:id,lote:id?loteById(id).nombre:""}); return; }
   if(d.instalar){ instalar(); return; }
   if(d.codnuevo){ let v=($("#cod-nuevo").value||"").trim(); if(/^[a-z]{3}-[a-z0-9]{4}$/i.test(v)) v=v.toUpperCase(); if(!v){ toast("Escribí el código"); return; } S.set.codigo=v; S.codMal=false; S.syncState="idle"; persist(); render(); sync(); return; }
   if(d.copylink){ const c=camposAdmin().find(x=>x.codigo===d.copylink); if(c) copiar(`App de rodeo de cría · ${c.nombre}\n${linkCampo(c)}`); return; }
