@@ -278,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v68";
+const APP_VER = "rc-v69";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -823,12 +823,12 @@ function tpLotes(f){ const {k}=stockEnPotrero(f.potreroDesde), key=norm(String(f
   return k.lotes.filter(x=>x.l.id&&x.frag&&x.frag[key]&&(c?(x.frag[key][c.id]||0)>0:Object.values(x.frag[key]).some(v=>v>0))).sort((a,b)=>c?(b.frag[key][c.id]||0)-(a.frag[key][c.id]||0):0); }
 function formTraspot(f){
   const k=stockCalc(), P=stockPotrero(k), con=P.filas.filter(x=>!x.g.sin&&x.tot>0);
-  const {out}=stockEnPotrero(f.potreroDesde), C=catsE(), cats=f.potreroDesde?C.filter(c=>out[c.id]>0):[];
+  const {out}=stockEnPotrero(f.potreroDesde), C=catsE(), cats=[...C.filter(c=>out[c.id]>0),...C.filter(c=>!(out[c.id]>0))];   // todas las categorías; primero las que hay en ese potrero
   const Ls=f.potreroDesde&&f.categoria?tpLotes(f):[];
   return `<h1>${f._mover?"Mover animales de potrero":"Entradas y salidas de hacienda"}</h1>
   ${f._mover?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
   ${fld("Desde el potrero",con.length?`<div class="chips">${con.map(x=>`<button type="button" class="chip ${norm(f.potreroDesde||"")===norm(x.g.p)?"ok":""}" data-set="potreroDesde" data-v="${esc(x.g.p)}">${esc(x.g.p)} · ${f0(x.tot)} cab</button>`).join("")}</div>`:`<p class="small muted">No hay potreros con animales. Cargalos en Oficina → Lotes.</p>`)}
-  ${f.potreroDesde?fld("Categoría",cats.length?`<div class="chips">${cats.map(c=>`<button type="button" class="chip ${f.categoria===c.nombre?"ok":""}" data-set="categoria" data-v="${esc(c.nombre)}">${esc(c.nombre)} (${f0(out[c.id])})</button>`).join("")}</div>`:`<p class="small muted">No hay animales en ese potrero.</p>`):""}
+  ${fld("Categoría",`<div class="chips">${cats.map(c=>`<button type="button" class="chip ${f.categoria===c.nombre?"ok":""}" data-set="categoria" data-v="${esc(c.nombre)}"${f.potreroDesde&&!(out[c.id]>0)?' style="opacity:.55"':""}>${esc(c.nombre)}${f.potreroDesde?` (${f0(out[c.id]||0)})`:""}</button>`).join("")}</div>`,f.potreroDesde?"Entre paréntesis, las que hay hoy en ese potrero.":"")}
   ${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}
   ${Ls.length>1?fld("De qué lote",`<div class="chips">${Ls.map(x=>`<button type="button" class="chip ${f.loteId===x.l.id?"ok":""}" data-set="loteTp" data-v="${x.l.id}">${esc(x.l.nombre)}</button>`).join("")}</div>`,"Hay varios lotes con esa categoría en el potrero."):""}
   ${fld("Hacia el potrero", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
@@ -985,7 +985,7 @@ function validar(f){
   if(f.tipo==="hacienda" && !f.mov) return "Elegí el movimiento";
   if(f.tipo==="hacienda" && f.mov==="traspot"){ if(!String(f.potreroDesde||"").trim()) return "Elegí de qué potrero salen"; if(!f.categoria) return "Elegí la categoría"; const n=num(f.cabezas); if(!(n>=1)) return "Faltan las cabezas";
     if(!String(f.potrero||"").trim()) return "Falta el potrero adonde van"; if(norm(f.potrero)===norm(f.potreroDesde)) return "Es el mismo potrero";
-    const c=catsE().find(x=>x.nombre===f.categoria), disp=c?(stockEnPotrero(f.potreroDesde).out[c.id]||0):0; if(n>disp) return `En el potrero ${f.potreroDesde} hay ${f0(disp)} ${f.categoria.toLowerCase()}`;
+    const c=catsE().find(x=>x.nombre===f.categoria), disp=c?(stockEnPotrero(f.potreroDesde).out[c.id]||0):0; if(n>disp) return disp?`En el potrero ${f.potreroDesde} hay ${f0(disp)} ${f.categoria.toLowerCase()}`:`En el potrero ${f.potreroDesde} no hay ${f.categoria.toLowerCase()} cargados. Revisá el conteo en Oficina → Lotes`;
     if(!tpLotes(f).length) return "No encuentro el lote de esos animales"; return ""; }
   if(f.tipo==="hacienda" && f.mov==="potrero"){ if(!fLoteIds(f).length) return "Elegí el lote que se mueve"; if(!String(f.potrero||"").trim()) return "Falta el potrero de destino"; if(ubicAntes(f).every(x=>x.u.potrero&&norm(x.u.potrero)===norm(f.potrero))) return "Ya está en ese potrero"; return ""; }
   if(f.tipo==="hacienda" && !num(f.cabezas)) return "Faltan las cabezas";
@@ -3068,7 +3068,7 @@ const sumL=fn=>Ls.reduce((a,x)=>a+(num(fn(x))||0),0);
 if(f.tipo==="sanidad") auto("cantidad", sumL(cabLote));
 if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); auto("toros", sumL(x=>sumCats(x,c=>norm(c.nombre).includes("toro")&&!norm(c.nombre).includes("rechazo")))); } if(!same){ const u=ubicLote(l); if(u.potrero&&!(f.tipo==="lote"&&f.movimiento==="ingreso")&&!(f.tipo==="hacienda"&&(f.mov==="potrero"||f.mov==="lote"))) f.potrero=u.potrero; if(f.tipo==="lote"&&u.parcela&&f.movimiento!=="parcela"){ f.parcela=u.parcela; f.haParcela=u.haParcela!=null?String(u.haParcela):""; } } } const y=window.scrollY; render(); window.scrollTo(0,y); return; }
     if(k==="loteTp"){ f.loteId=v; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
-    if(k==="potreroDesde"&&f.potreroDesde!==v){ f.categoria=""; f.loteId=""; }
+    if(k==="potreroDesde"&&f.potreroDesde!==v){ f.loteId=""; }
     if(k==="mov"&&v==="traspot"&&f.mov!=="traspot"){ f.potrero=""; f.potreroDesde=""; f.categoria=""; f.loteId=""; f.loteIds=[]; f.lote=""; }
     if(k==="mov"&&(v==="potrero"||v==="lote")&&f.mov!==v){ f.potrero=""; f.parcela=""; if(v==="lote"&&f.loteDestId){ const ld=loteById(f.loteDestId); if(ld) f.potrero=ubicLote(ld).potrero||""; } }
     if(k==="movimiento"&&f.tipo==="lote"&&!S.editId){ const A=ubicAntes(f), u=A.length===1?A[0].u:null;
