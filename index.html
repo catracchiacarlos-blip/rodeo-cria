@@ -253,7 +253,7 @@ const TIPOS = {
 };
 const CATS_BASE = [{id:"vacasPre",nombre:"Vacas preñadas",vientre:true,ev:1},{id:"vacasVac",nombre:"Vacas vacías",ev:0.85},{id:"vacasCria",nombre:"Vacas con cría",ev:1},{id:"vaqPre",nombre:"Vaquillonas preñadas",vientre:true,ev:0.9},{id:"vaq",nombre:"Vaquillonas",ev:0.7},{id:"terneros",nombre:"Terneros/as",ev:0.4},{id:"toros",nombre:"Toros",ev:1.3},{id:"vaqRech",nombre:"Vaquillona rechazo",ev:0.7},{id:"vacaRech",nombre:"Vaca rechazo",ev:0.85},{id:"toroRech",nombre:"Toro rechazo",ev:1.3}];
 const CATS_RECH = ["vaqRech","vacaRech","toroRech"];
-const MOVS = [["venta","Venta"],["refugo","Refugo"],["compra","Compra"],["trasEnt","Entra de otro campo"],["trasSal","Sale a otro campo"],["cesEnt","Entra por cesión"],["cesSal","Sale por cesión"],["consumo","Consumo"],["otras","Salida (otras causas)"],["lote","Pasa a otro lote"],["potrero","Pasa a otro potrero"]];
+const MOVS = [["venta","Venta"],["refugo","Refugo"],["compra","Compra"],["trasEnt","Entra de otro campo"],["trasSal","Sale a otro campo"],["cesEnt","Entra por cesión"],["cesSal","Sale por cesión"],["consumo","Consumo"],["otras","Salida (otras causas)"],["lote","Pasa a otro lote"],["traspot","Pasa a otro potrero"]];
 /* una muerte puede ser de varias cabezas (campo "cabezas"); el resto de los registros cuenta 1 */
 const nCab = arr => arr.reduce((a,e)=>a+(e.tipo==="muerte"?(num(e.cabezas)||1):1),0);
 const PASTURAS = ["Campo natural","Pastura implantada","Promoción de raigrás","Verdeo de invierno","Verdeo de verano","Rastrojo","Bajo / monte"];
@@ -278,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v67";
+const APP_VER = "rc-v68";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -424,16 +424,35 @@ function potHead(g,Ls){ const cab=Ls.reduce((a,l)=>{ const x=stockLote(l); retur
 /* lista de lotes: plana o agrupada por potrero */
 function listaLotes(L,itemFn,oficina){
   if(!verPot()) return `<div class="list">${L.map(itemFn).join("")}</div>`;
-  const G=gruposPotrero(L,l=>l);
+  const G=gruposPotrero(L,l=>l), k=stockCalc(), P=stockPotrero(k);
+  P.filas.forEach(f=>{ if(!f.g.sin&&!G.some(g=>!g.sin&&norm(g.p)===norm(f.g.p))) G.push({p:f.g.p,sin:false,items:[]}); });
   potrerosE().forEach(n=>{ if(!G.some(g=>!g.sin&&norm(g.p)===norm(n))) G.push({p:n,sin:false,items:[]}); });   // potreros sin animales también
   G.sort((a,b)=>(a.sin-b.sin)||a.p.localeCompare(b.p,"es",{numeric:true}));
-  return G.map(g=>potHead(g,g.items)+(g.items.length?`<div class="list">${g.items.map(itemFn).join("")}</div>`:`<div class="item"><span class="grow small muted">Sin animales</span>${oficina?`<button class="chip" data-lnewpot="${esc(g.p)}">Agregar lote</button>`:""}</div>`)).join("");
+  const pf=g=>P.filas.find(f=>f.g.sin===g.sin&&norm(f.g.p)===norm(g.p));
+  const cats=catsE();
+  const partes=g=>{ const f=pf(g); if(!f) return []; return f.items.filter(it=>!g.items.some(l=>l.id===it.x.l.id)&&it.v.some(Boolean)).map(it=>{ const d=P.cols.map((r,i)=>it.v[i]?`${f0(it.v[i])} ${r.c.nombre.toLowerCase()}`:"").filter(Boolean).join(", ");
+    return `<div class="item"><span class="grow"><b>${esc(it.x.l.nombre)}</b> <span class="small muted">· parte del lote</span><span class="small" style="display:block">${d}</span><span class="small muted" style="display:block">El resto del lote está en el potrero ${esc(it.x._u.potrero||"")}</span></span></div>`; }); };
+  return G.map(g=>{ const f=pf(g), ex=partes(g);
+    const head=f?potHeadN(g,f.tot,f.ev,f.n):potHead(g,g.items);
+    const fuera=l=>{ const x=k.lotes.find(y=>y.l.id===l.id); if(!x||!x.frag) return ""; const o=Object.entries(x.frag).filter(([kk,c])=>kk!==norm(g.p)&&Object.values(c).some(v=>v>0)); if(!o.length) return "";
+      return `<div class="item"><span class="grow small muted">De ${esc(l.nombre)}, ${o.map(([kk,c])=>`${f0(Object.values(c).reduce((a,v)=>a+v,0))} están en el potrero ${esc((k.potNom||{})[kk]||kk)}`).join("; ")}</span></div>`; };
+    return head+(g.items.length||ex.length?`<div class="list">${g.items.map(l=>itemFn(l)+fuera(l)).join("")}${ex.join("")}</div>`:`<div class="item"><span class="grow small muted">Sin animales</span>${oficina?`<button class="chip" data-lnewpot="${esc(g.p)}">Agregar lote</button>`:""}</div>`); }).join("");
 }
+function potHeadN(g,cab,ev,n){ return `<div class="lbl" style="margin:12px 0 4px;color:var(--ink,inherit)">${esc(potNom(g))} <span class="small muted" style="text-transform:none;letter-spacing:0;font-weight:400">· ${n} lote${n===1?"":"s"} · ${f0(cab)} cab · ${f1(ev)} EV${cargaPotTxt(g,cab,ev)}</span></div>`; }
 /* stock agrupado por potrero: cabezas actuales por categoría */
 function stockPotrero(k){
-  const M=stockMatriz(k);
-  return {cols:M.cols,filas:gruposPotrero(M.filas,f=>f.x.l).map(g=>({g,n:g.items.filter(f=>f.x.l.id).length,v:M.cols.map((r,i)=>g.items.reduce((a,f)=>a+f.v[i],0)),tot:g.items.reduce((a,f)=>a+f.x.actual,0),ev:M.cols.reduce((a,r,i)=>a+g.items.reduce((b,f)=>b+f.v[i],0)*(r.extra?1:catEv(r.c)),0),ha:g.sin?null:potHa(g.p),lotes:g.items.map(f=>f.x.l.nombre)}))};
+  const M=stockMatriz(k), G=new Map();
+  k.lotes.forEach(x=>Object.entries(x.frag||{"~":x.cat}).forEach(([key,cat])=>{
+    if(!G.has(key)) G.set(key,{g:{p:key==="~"?"":(k.potNom||{})[key]||key,sin:key==="~"},items:[]});
+    const v=M.cols.map(r=>cat[r.c.id]||0); if(v.some(Boolean)||key===norm((x._u||{}).potrero||"")||key==="~") G.get(key).items.push({x,v});
+  }));
+  return {cols:M.cols,filas:[...G.values()].filter(G0=>G0.items.length).sort((a,b)=>(a.g.sin-b.g.sin)||a.g.p.localeCompare(b.g.p,"es",{numeric:true})).map(({g,items})=>{
+    const v=M.cols.map((r,i)=>items.reduce((a,f)=>a+f.v[i],0)), tot=v.reduce((a,b)=>a+b,0);
+    return {g,n:items.filter(f=>f.x.l.id).length,v,tot,ev:M.cols.reduce((a,r,i)=>a+v[i]*(r.extra?1:catEv(r.c)),0),ha:g.sin?null:potHa(g.p),lotes:items.map(f=>f.x.l.nombre),items}; })};
 }
+/* cabezas por categoría en cada potrero (para el pase de animales entre potreros) */
+function stockEnPotrero(p){ const k=stockCalc(), key=norm(String(p||"").trim()); const out={};
+  k.lotes.forEach(x=>{ const c=(x.frag||{})[key]; if(c) Object.entries(c).forEach(([id,n])=>{ if(n) out[id]=(out[id]||0)+n; }); }); return {k,out}; }
 function ultRecorrida(l){ return eventos().filter(e=>e.tipo==="lote"&&matchLote(e,l)).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]||null; }
 function calcLote(l,desde,hasta){
   const ev=eventos().filter(e=>matchLote(e,l)), evc=ev.filter(e=>(!desde||e.fecha.slice(0,10)>=desde)&&(!hasta||e.fecha.slice(0,10)<=hasta));
@@ -798,7 +817,27 @@ function potDestLote(f){
   const av=!ld?"":(np&&norm(np)!==norm(u.potrero||""))?`<div class="banner">El lote ${esc(ld.nombre)} ${u.potrero?"está en el potrero "+esc(u.potrero):"no tiene potrero"}. Al guardar, el lote ${esc(ld.nombre)} entero pasa al potrero <b>${esc(np)}</b>.</div>`:(u.potrero?`<p class="small muted">El lote ${esc(ld.nombre)} está en el potrero ${esc(u.potrero)}. Si los llevaron a otro, cambialo.</p>`:"");
   return fld("Potrero adonde van", inp("potrero",f.potrero,{ph:"Potrero"}))+potrerosRecientes(f)+av;
 }
+/* pase de animales entre potreros: categoría y cabezas de un potrero a otro (el lote queda igual) */
+function tpLotes(f){ const {k}=stockEnPotrero(f.potreroDesde), key=norm(String(f.potreroDesde||"").trim());
+  const C=catsE(), c=C.find(x=>x.nombre===f.categoria);
+  return k.lotes.filter(x=>x.l.id&&x.frag&&x.frag[key]&&(c?(x.frag[key][c.id]||0)>0:Object.values(x.frag[key]).some(v=>v>0))).sort((a,b)=>c?(b.frag[key][c.id]||0)-(a.frag[key][c.id]||0):0); }
+function formTraspot(f){
+  const k=stockCalc(), P=stockPotrero(k), con=P.filas.filter(x=>!x.g.sin&&x.tot>0);
+  const {out}=stockEnPotrero(f.potreroDesde), C=catsE(), cats=f.potreroDesde?C.filter(c=>out[c.id]>0):[];
+  const Ls=f.potreroDesde&&f.categoria?tpLotes(f):[];
+  return `<h1>${f._mover?"Mover animales de potrero":"Entradas y salidas de hacienda"}</h1>
+  ${f._mover?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
+  ${fld("Desde el potrero",con.length?`<div class="chips">${con.map(x=>`<button type="button" class="chip ${norm(f.potreroDesde||"")===norm(x.g.p)?"ok":""}" data-set="potreroDesde" data-v="${esc(x.g.p)}">${esc(x.g.p)} · ${f0(x.tot)} cab</button>`).join("")}</div>`:`<p class="small muted">No hay potreros con animales. Cargalos en Oficina → Lotes.</p>`)}
+  ${f.potreroDesde?fld("Categoría",cats.length?`<div class="chips">${cats.map(c=>`<button type="button" class="chip ${f.categoria===c.nombre?"ok":""}" data-set="categoria" data-v="${esc(c.nombre)}">${esc(c.nombre)} (${f0(out[c.id])})</button>`).join("")}</div>`:`<p class="small muted">No hay animales en ese potrero.</p>`):""}
+  ${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}
+  ${Ls.length>1?fld("De qué lote",`<div class="chips">${Ls.map(x=>`<button type="button" class="chip ${f.loteId===x.l.id?"ok":""}" data-set="loteTp" data-v="${x.l.id}">${esc(x.l.nombre)}</button>`).join("")}</div>`,"Hay varios lotes con esa categoría en el potrero."):""}
+  ${fld("Hacia el potrero", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
+  <p class="small muted" style="margin-top:-6px">Los animales siguen en su lote; solo cambian de potrero. Así el stock por potrero queda al día.</p>
+  ${fld("Fecha", inp("fecha",f.fecha,{type:"datetime-local"}))}
+  ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
+}
 function formHacienda(f){
+  if(f.mov==="traspot") return formTraspot(f);
   if(f.mov==="potrero") return `<h1>${f._mover?"Mover lote / potrero":"Entradas y salidas de hacienda"}</h1>
   ${f._mover?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
   ${lotePick(f)}
@@ -813,7 +852,7 @@ function formHacienda(f){
   <div class="row2">${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}${fld("Kg totales", inp("kg",f.kg,{type:"number",mode:"decimal",ph:"Balanza"}))}</div>
   ${fld("Peso promedio (kg)", inp("pesoProm",f.pesoProm,{type:"number",mode:"decimal",ph:"Si no hay kg totales"}))}
   ${f.mov==="lote"?fld("Lote de origen (de dónde salen)",lotePick(f,true)):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
-  ${f.mov==="lote"?fld("Lote de destino (adónde van)",`<div class="chips">${lotesE().map(l=>`<button type="button" class="chip ${f.loteDestId===l.id?"ok":""}" data-set="loteDestId" data-v="${l.id}">${esc(l.nombre)}</button>`).join("")}</div>`)+potDestLote(f):fld("Destino / origen", inp("destino",f.destino,{ph:"Ej. remate, frigorífico, otro campo, cesión"}))}
+  ${f.mov==="lote"?fld("Lote de destino (adónde van)",`<div class="chips">${lotesE().filter(l=>l.id!==f.loteId).map(l=>`<button type="button" class="chip ${f.loteDestId===l.id?"ok":""}" data-set="loteDestId" data-v="${l.id}">${esc(l.nombre)}</button>`).join("")}</div>`)+(lotesE().length<2?`<p class="small muted">Hay un solo lote. Para cambiar animales de potrero usá "Pasa a otro potrero".</p>`:""):fld("Destino / origen", inp("destino",f.destino,{ph:"Ej. remate, frigorífico, otro campo, cesión"}))}
   ${fld("Fecha", inp("fecha",f.fecha,{type:"datetime-local"}))}
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
 }
@@ -904,11 +943,12 @@ function construir(f){
     r.categoria="ternero";
   } else {
     const a=identOf(f,"animal"); r.animal=a.id; r.ident=a.ident; r.sena=a.sena;
-    ["categoria","causa","resultado","valor","momento","sexo","aptitud","tricho","campylo","tarea","producto","madre","pastura","remanente","aguada","movimiento","servicio","torosIds","vientres","toros","parcela","haParcela","bebida","molino","alambrado","mov","destino","loteDestId","pajuela","inseminador"].forEach(k=>{ if(f[k]!=null&&f[k]!=="") r[k]=f[k]; });
+    ["categoria","causa","resultado","valor","momento","sexo","aptitud","tricho","campylo","tarea","producto","madre","pastura","remanente","aguada","movimiento","servicio","torosIds","vientres","toros","parcela","haParcela","bebida","molino","alambrado","mov","destino","loteDestId","pajuela","inseminador","potreroDesde"].forEach(k=>{ if(f[k]!=null&&f[k]!=="") r[k]=f[k]; });
     if(f.peso!=null) r.peso=num(f.peso); if(f.ce!=null) r.ce=num(f.ce); if(f.edad!=null) r.edad=num(f.edad); if(f.cantidad!=null) r.cantidad=num(f.cantidad); if(f.cabezas!=null&&f.cabezas!=="") r.cabezas=num(f.cabezas);
     if(f.tipo==="lote") r.resultado=f.movimiento||"control";
     if(f.tipo==="entore"){ r.resultado=f.movimiento||"inicio"; if(r.vientres!=null) r.vientres=num(r.vientres); if(r.toros!=null) r.toros=num(r.toros); }
     if(r.haParcela!=null) r.haParcela=num(r.haParcela);
+    if(f.tipo==="hacienda"&&f.mov==="traspot") r.destino=`potrero ${String(f.potrero||"").trim()} (desde el ${String(f.potreroDesde||"").trim()})`;
     if(f.tipo==="hacienda"&&f.mov==="lote"){ const ld=loteById(f.loteDestId); if(ld){ r.loteDest=ld.nombre; r.destino="lote "+ld.nombre; } } else delete r.loteDestId;
     if(f.tipo==="hacienda"){ r.resultado=f.mov; r.kgTot=num(f.kg)||(num(f.pesoProm)&&num(f.cabezas)?num(f.pesoProm)*num(f.cabezas):null); if(num(f.pesoProm)) r.pesoProm=num(f.pesoProm); }
     if(f.tipo==="instal") r.resultado = (["regular","malo"].includes(f.bebida)||["falla","parado"].includes(f.molino)||["regular","malo"].includes(f.alambrado)) ? "con problemas" : "ok";
@@ -943,19 +983,23 @@ function validar(f){
   if(f.tipo==="entore" && !String(f.lote||"").trim() && !num(f.vientres)) return "Elegí el lote o poné los vientres";
   if(f.tipo==="entore" && (f.movimiento||"inicio")==="inicio" && (f.servicio||"natural")==="natural" && !num(f.toros)) return "Faltan los toros que entran";
   if(f.tipo==="hacienda" && !f.mov) return "Elegí el movimiento";
+  if(f.tipo==="hacienda" && f.mov==="traspot"){ if(!String(f.potreroDesde||"").trim()) return "Elegí de qué potrero salen"; if(!f.categoria) return "Elegí la categoría"; const n=num(f.cabezas); if(!(n>=1)) return "Faltan las cabezas";
+    if(!String(f.potrero||"").trim()) return "Falta el potrero adonde van"; if(norm(f.potrero)===norm(f.potreroDesde)) return "Es el mismo potrero";
+    const c=catsE().find(x=>x.nombre===f.categoria), disp=c?(stockEnPotrero(f.potreroDesde).out[c.id]||0):0; if(n>disp) return `En el potrero ${f.potreroDesde} hay ${f0(disp)} ${f.categoria.toLowerCase()}`;
+    if(!tpLotes(f).length) return "No encuentro el lote de esos animales"; return ""; }
   if(f.tipo==="hacienda" && f.mov==="potrero"){ if(!fLoteIds(f).length) return "Elegí el lote que se mueve"; if(!String(f.potrero||"").trim()) return "Falta el potrero de destino"; if(ubicAntes(f).every(x=>x.u.potrero&&norm(x.u.potrero)===norm(f.potrero))) return "Ya está en ese potrero"; return ""; }
   if(f.tipo==="hacienda" && !num(f.cabezas)) return "Faltan las cabezas";
   if(f.tipo==="hacienda" && !f.categoria && catsE().length) return "Elegí la categoría (para descontarla o sumarla en el stock)";
   if(f.tipo==="hacienda" && f.mov!=="lote" && !SALIDAS.includes(f.mov) && !f.loteId && lotesE().length) return "Elegí el lote (de dónde salen o adónde entran)";
   if(f.tipo==="hacienda" && f.mov==="lote"){ if(!f.loteId) return "Elegí el lote de origen"; if(!f.loteDestId) return "Elegí el lote de destino";
-    if(f.loteDestId===f.loteId){ const u=ubicLote(loteById(f.loteId)); if(!String(f.potrero||"").trim()) return "Mismo lote: poné el potrero adonde van"; if(norm(u.potrero||"")===norm(f.potrero)) return "Es el mismo lote y el mismo potrero"; return ""; }
+    if(f.loteDestId===f.loteId) return "El lote de destino tiene que ser otro";
     if(!f.categoria) return "Elegí la categoría"; }
   if(f.tipo==="instal" && !f.bebida && !f.molino && !f.alambrado && !f.obs) return "Marcá al menos un control";
   return "";
 }
 function guardar(){
   let f=S.f; const err=validar(f); if(err){ toast(err); return; }
-  if(f.tipo==="hacienda" && f.mov==="lote" && f.loteDestId===f.loteId){ f={...f,mov:"potrero",loteIds:[f.loteId]}; }   // mismo lote de origen y destino: el lote cambia de potrero
+  if(f.tipo==="hacienda" && f.mov==="traspot"){ const Ls=tpLotes(f), x=Ls.find(y=>y.l.id===f.loteId)||Ls[0]; f={...f,loteId:x.l.id,loteIds:[x.l.id],lote:x.l.nombre}; }
   if(f.tipo==="hacienda" && f.mov==="potrero"){   // mover de potrero = entrada del lote al potrero nuevo (y salida del anterior)
     const ids=fLoteIds(f); f={tipo:"lote",movimiento:"ingreso",fecha:f.fecha,potrero:f.potrero,parcela:f.parcela||"",obs:f.obs||"",lat:f.lat,lng:f.lng,loteIds:ids,loteId:ids[0],lote:ids.map(loteById).map(x=>x.nombre).join(", ")}; S.f=f; }
   const sal=f.tipo==="lote"?salidasPend(f):[], ant=f.tipo==="lote"&&f.movimiento==="parcela"?ubicAntes(f).filter(x=>x.u.parcela&&norm(x.u.parcela)!==norm(f.parcela||"")):[];
@@ -964,7 +1008,7 @@ function guardar(){
   sal.forEach(x=>{ const e=construir({tipo:"lote", movimiento:"egreso", fecha:menos1min(f.fecha||nowLocal()), lote:x.l.nombre, loteId:x.l.id, potrero:x.u.potrero, obs:"Sale al potrero "+nuevoP, lat:f.lat, lng:f.lng});
     e.auto=1; e.haciaPotrero=nuevoP; if(x.u.parcela) e.parcelaAnt=x.u.parcela; put(e); });
   // pase a otro lote con potrero distinto: el lote de destino pasa a ese potrero (salida del anterior y entrada al nuevo)
-  if(f.tipo==="hacienda" && f.mov==="lote" && !S.editId){ const ld=loteById(f.loteDestId), np=String(f.potrero||"").trim();
+  if(false){ const ld=loteById(f.loteDestId), np=String(f.potrero||"").trim();
     if(ld && np){ const u=ubicLote(ld);
       if(norm(u.potrero||"")!==norm(np)){
         if(u.potrero){ const e=construir({tipo:"lote",movimiento:"egreso",fecha:menos1min(f.fecha||nowLocal()),lote:ld.nombre,loteId:ld.id,loteIds:[ld.id],potrero:u.potrero,obs:"Sale al potrero "+np,lat:f.lat,lng:f.lng}); e.auto=1; e.haciaPotrero=np; put(e); }
@@ -1110,7 +1154,7 @@ function renderHome(){
       <button class="big" data-new="pedido"><b>Pedidos${lk("campo","pedido")}</b><span>Lo que hace falta en el campo</span></button>
       <button class="big" data-new="instal"><b>Bebidas y molino${lk("campo","instal")}</b><span>Bebidas, molino y alambrados</span></button>
       <button class="big" data-new="hacienda"><b>Entradas y salidas${lk("campo","hacienda")}</b><span>Venta, refugo, compra, traslado</span></button>
-      <button class="big wide" data-mover="1"><b>Mover lote / potrero${lk("campo","hacienda")}</b><span>Marcás el lote y el potrero de destino</span></button>
+      <button class="big wide" data-mover="1"><b>Mover animales de potrero${lk("campo","hacienda")}</b><span>Categoría, cabezas, de qué potrero a cuál</span></button>
     </div>
     ${pedidosPend()}
     ${lotesCampo()}
@@ -1388,7 +1432,18 @@ function stockCalc(E,hasta){
   const filas=Object.values(R).map(r=>({...r,actual:r.conteo+r.nac+r.ent-r.mue-r.sal})).filter(r=>r.conteo||r.nac||r.ent||r.mue||r.sal);
   const lotes=[...Object.values(Lr),...(SL.mas||SL.menos?[SL]:[])].map(x=>({...x,actual:x.conteo+x.mas-x.menos}));
   const tot=filas.reduce((a,r)=>a+r.actual,0), vientres=filas.filter(r=>r.c.vientre).reduce((a,r)=>a+r.actual,0), ev=filas.reduce((a,r)=>a+r.actual*(r.extra?1:catEv(r.c)),0);
-  return {filas,lotes,tot,vientres,ev,sinFecha,L,fuera};
+  /* pedido de Carlos (06/12/2026): el potrero es la base. Cada lote arranca entero en su potrero y los pases de animales
+     entre potreros (mov "traspot") reparten sus cabezas. Si después el lote entero se mueve o se vuelve a contar, se junta de nuevo. */
+  const PN={}; const pk=n=>{ n=String(n||"").trim(); const k=n?norm(n):"~"; if(n&&!PN[k]) PN[k]=n; return k; };
+  lotes.forEach(x=>{ const u=x.l.id?ubicLote(x.l):{potrero:""}; x._u=u; x.frag={[pk(u.potrero)]:{...x.cat}}; });
+  eventos().filter(e=>e.tipo==="hacienda"&&e.mov==="traspot"&&(!hasta||(e.fecha||"").slice(0,10)<=hasta)).sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")).forEach(e=>{
+    const x=lotes.find(y=>y.l.id&&matchLote(e,y.l)); if(!x) return; const n=num(e.cabezas)||0; if(!n) return;
+    if(x._u.desde && (e.fecha||"")<x._u.desde) return; if(x.l.stockTs && (e.fecha||"")<x.l.stockTs) return;   // vale si es del momento del conteo o después
+    const cid=catDe(e.categoria||"",x.l,true), a=pk(e.potreroDesde), b=pk(e.potrero);
+    x.frag[a]=x.frag[a]||{}; x.frag[b]=x.frag[b]||{}; x.frag[a][cid]=(x.frag[a][cid]||0)-n; x.frag[b][cid]=(x.frag[b][cid]||0)+n;
+  });
+  lotes.forEach(x=>{ Object.keys(x.frag).forEach(k=>{ const t=Object.values(x.frag[k]).reduce((a,v)=>a+v,0); if(!t && Object.keys(x.frag).length>1 && k!==pk(x._u.potrero)) delete x.frag[k]; }); });
+  return {filas,lotes,tot,vientres,ev,sinFecha,L,fuera,potNom:PN};
 }
 /* cabezas actuales de cada lote en cada categoría (solo categorías con animales) */
 function stockMatriz(k){
@@ -2150,7 +2205,7 @@ function formLoteEd(l){
   const hp=l.potrero?potHa(l.potrero):null;
   return `<div class="card"><h3 style="margin-top:0">${l._nuevo?"Nuevo potrero / lote":"Editar lote"}</h3>
     <div class="row2">${fld("Potrero",`<input type="text" id="le-potrero" list="dl-potreros" value="${esc(l.potrero||"")}" placeholder="Elegí o escribí"><datalist id="dl-potreros">${potrerosE().map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`)}${fld("Ha del potrero",`<input type="text" inputmode="decimal" autocomplete="off" id="le-hapot" value="${hp!=null?String(hp).replace(".",","):""}" placeholder="Opcional">`)}</div>
-    ${fld("Lote",`<input type="text" id="le-nombre" value="${esc(l.nombre||"")}" placeholder="Ej. Vacas 1° servicio">`,l._nuevo?"Dejalo vacío si el potrero no tiene animales: se guarda solo el potrero.":"")}
+    ${fld("Lote",`<input type="text" id="le-nombre" value="${esc(l.nombre||"")}" placeholder="Ej. Vacas 1° servicio">`,l._nuevo?"Opcional. Vacío sin animales: se guarda solo el potrero. Vacío con animales: el lote toma el nombre del potrero.":"")}
     <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="le-corral" ${l.corral?"checked":""} style="width:22px;height:22px"> Lote de corral / encierre (no cuenta en la carga ni en la superficie de cría)</label>
     <div class="row2">${fld("Parcela",`<input type="text" id="le-parcela" value="${esc(l.parcela||"")}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Ha del lote",`<input type="text" inputmode="decimal" autocomplete="off" id="le-ha" value="${l.ha??""}">`)}${fld("Ha de la parcela",`<input type="text" inputmode="decimal" autocomplete="off" id="le-haparcela" value="${l.haParcela??""}" placeholder="Opcional">`)}</div>
@@ -2163,13 +2218,14 @@ function formLoteEd(l){
     ${fld("Nota para el operario",`<textarea id="le-obs" placeholder="Ej. revisar la aguada del fondo">${esc(l.obs||"")}</textarea>`)}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn solid" data-lsave="1">Guardar lote</button><button class="btn" data-lcancel="1">Cancelar</button>${l._nuevo?"":`<button class="btn danger" data-ldel="1">Quitar lote</button>`}</div></div>`;
 }
+function autoNomLote(pot){ const E=estab(), base="Potrero "+pot; let n=base, i=2; while((E.lotes||[]).some(x=>!x.borrado&&norm(x.nombre)===norm(n))) n=base+" ("+(i++)+")"; return n; }
 function guardarLote(){
   const l=S.loteEd, n=$("#le-nombre").value.trim(), pot=$("#le-potrero").value.trim(), haP=$("#le-hapot").value.trim();
   if(!n){
     const conCab=catsE().some(c=>num($("#le-c-"+c.id).value));
     if(!l._nuevo){ toast("Poné un nombre al lote (o tocá Quitar lote)"); return; }
-    if(conCab){ toast("Tiene animales: poné el nombre del lote"); return; }
     if(!pot){ toast("Poné el potrero"); return; }
+    if(conCab){ $("#le-nombre").value=autoNomLote(pot); return guardarLote(); }   // potrero con animales y sin lote: el lote toma el nombre del potrero
     const r0=potRec(pot); potGuardar(pot, haP!==""?haP:(r0?r0.ha:null));
     S.loteEd=null; persist(); toast(`Potrero ${pot} guardado, sin lote`); render(); return;
   }
@@ -2973,7 +3029,7 @@ document.addEventListener("click", e=>{
   if(d.cqborrar){ S.chat=[]; try{ speechSynthesis.cancel(); }catch(_){} render(); return; }
   if(d.cqver){ S.chat=[]; render(); return; }
   if(d.new){ nuevo(d.new); return; }
-  if(d.mover){ const id=d.mover!=="1"&&loteById(d.mover)?d.mover:""; nuevo("hacienda",{mov:"potrero",_mover:1,potrero:"",parcela:"",loteIds:id?[id]:[],loteId:id,lote:id?loteById(id).nombre:""}); return; }
+  if(d.mover){ const l=d.mover!=="1"&&loteById(d.mover); nuevo("hacienda",{mov:"traspot",_mover:1,potrero:"",potreroDesde:l?(ubicLote(l).potrero||""):"",parcela:"",loteIds:[],loteId:l?l.id:"",lote:""}); return; }
   if(d.instalar){ instalar(); return; }
   if(d.codnuevo){ let v=($("#cod-nuevo").value||"").trim(); if(/^[a-z]{3}-[a-z0-9]{4}$/i.test(v)) v=v.toUpperCase(); if(!v){ toast("Escribí el código"); return; } S.set.codigo=v; S.codMal=false; S.syncState="idle"; persist(); render(); sync(); return; }
   if(d.copylink){ const c=camposAdmin().find(x=>x.codigo===d.copylink); if(c) copiar(`App de rodeo de cría · ${c.nombre}\n${linkCampo(c)}`); return; }
@@ -3011,8 +3067,10 @@ const auto=(campo,v)=>{ f._auto=f._auto||{}; const cur=String(f[campo]??"").trim
 const sumL=fn=>Ls.reduce((a,x)=>a+(num(fn(x))||0),0);
 if(f.tipo==="sanidad") auto("cantidad", sumL(cabLote));
 if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); auto("toros", sumL(x=>sumCats(x,c=>norm(c.nombre).includes("toro")&&!norm(c.nombre).includes("rechazo")))); } if(!same){ const u=ubicLote(l); if(u.potrero&&!(f.tipo==="lote"&&f.movimiento==="ingreso")&&!(f.tipo==="hacienda"&&(f.mov==="potrero"||f.mov==="lote"))) f.potrero=u.potrero; if(f.tipo==="lote"&&u.parcela&&f.movimiento!=="parcela"){ f.parcela=u.parcela; f.haParcela=u.haParcela!=null?String(u.haParcela):""; } } } const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+    if(k==="loteTp"){ f.loteId=v; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+    if(k==="potreroDesde"&&f.potreroDesde!==v){ f.categoria=""; f.loteId=""; }
+    if(k==="mov"&&v==="traspot"&&f.mov!=="traspot"){ f.potrero=""; f.potreroDesde=""; f.categoria=""; f.loteId=""; f.loteIds=[]; f.lote=""; }
     if(k==="mov"&&(v==="potrero"||v==="lote")&&f.mov!==v){ f.potrero=""; f.parcela=""; if(v==="lote"&&f.loteDestId){ const ld=loteById(f.loteDestId); if(ld) f.potrero=ubicLote(ld).potrero||""; } }
-    if(k==="loteDestId"){ const ld=loteById(v); f.potrero=ld?(ubicLote(ld).potrero||""):""; }
     if(k==="movimiento"&&f.tipo==="lote"&&!S.editId){ const A=ubicAntes(f), u=A.length===1?A[0].u:null;
       if(v==="ingreso"&&A.some(x=>x.u.potrero&&norm(x.u.potrero)===norm(f.potrero||""))){ f.potrero=""; f.parcela=""; f.haParcela=""; }
       else if(v!=="ingreso"&&u&&u.potrero&&!String(f.potrero||"").trim()){ f.potrero=u.potrero; f.parcela=u.parcela||""; f.haParcela=u.haParcela!=null?String(u.haParcela):""; }
