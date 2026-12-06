@@ -162,6 +162,10 @@ svg text{font-family:system-ui,sans-serif}
 #pdf .kpis span{display:block;color:#5E7273;font-size:8.5pt}
 #pdf .kpis b{font-size:14pt;color:#063537}
 #pdf .foot{margin-top:16px;border-top:1px solid #D9E3E1;padding-top:5px;color:#5E7273;font-size:8pt;display:flex;justify-content:space-between}
+.cons-hero{background:linear-gradient(160deg,#063537 0%,#0B3133 55%,#0A6E6C 100%);color:#fff;border-radius:var(--r);padding:24px 16px 18px;text-align:center;margin-bottom:12px;border-bottom:4px solid var(--acc)}
+.cons-logo{font-size:46px;font-weight:800;letter-spacing:.02em;line-height:1}.cons-logo span{color:var(--acc)}
+.cons-tag{font-size:13px;color:#BEE8E7;margin-top:6px}.cons-campo{display:inline-block;margin-top:12px;font-size:14px;font-weight:600;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 12px}
+.chip.cq-f{background:var(--brand);color:#fff}
 </style>
 </head>
 <body>
@@ -274,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v58";
+const APP_VER = "rc-v59";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1437,7 +1441,7 @@ function textoResumen(rs,titulo){
 async function copiar(txt){ try{ await navigator.clipboard.writeText(txt); toast("Copiado. Pegalo en WhatsApp."); }catch(_){ S.copyTxt=txt; render(); window.scrollTo(0,0); } }
 /* ----- informes APSAVET: PDF y Excel para compartir por WhatsApp ----- */
 const MARCA={petroleo:"#063537",turquesa:"#17BEBB",oscuro:"#0A6E6C",claro:"#E8F7F6",linea:"#D9E3E1",gris:"#5E7273",ok:"#2E9E5B",warn:"#C98A00",bad:"#D64545"};
-const INF_TIT={nov:"Novedades",rec:"Recuentos de hacienda",hoy:"Resumen del día",filt:"Resumen",stock:"Stock",lotes:"Indicadores por lote",camp:"Indicadores de la campaña",idx:"Índices de eficiencia"};
+const INF_TIT={cons:"Consulta",nov:"Novedades",rec:"Recuentos de hacienda",hoy:"Resumen del día",filt:"Resumen",stock:"Stock",lotes:"Indicadores por lote",camp:"Indicadores de la campaña",idx:"Índices de eficiencia"};
 const txtLimpio=el=>(el?el.textContent:"").replace(/\s+/g," ").trim();
 const estadoDe=el=>{ const c=el&&(el.matches&&el.matches(".ok,.warn,.bad")?el:el.querySelector(".chip.ok,.chip.warn,.chip.bad,.kpi.ok,.kpi.warn,.kpi.bad")); return !c?"":c.classList.contains("ok")?"ok":c.classList.contains("warn")?"warn":c.classList.contains("bad")?"bad":""; };
 /* lee lo que muestra una pantalla (títulos, tarjetas de indicadores y tablas) y lo pasa a bloques del informe */
@@ -1465,6 +1469,7 @@ const celdaT=c=>c==null?"":typeof c==="object"?c.t:String(c);
 function informe(key){
   const E=estab(), hoy=todayStr(); let tit=INF_TIT[key]||"Informe", sub="", B=[];
   const lo=()=>{ const o=loteSelObj(); return o?` · ${o.varios?"lotes":"lote"} ${o.n}`:""; };
+  if(key==="cons"){ const c=(S.chat||[])[S.cqSel||0]; if(c){ const I=cqInforme(c); return {key,tit:I.tit,sub:I.sub,estab:E.nombre,fecha:hoy,B:I.B}; } }
   if(key==="stock"){ sub=`Al ${fmtD(hoy)}`; B=leerPantalla(stockCard()); if(B[0]&&B[0].h&&/^Stock/.test(B[0].h)) B.shift(); }
   else if(key==="camp"){ sub=`Campaña ${S.campSel}/${String(S.campSel+1).slice(2)}${lo()}`; B=leerPantalla(renderIndicadores()); }
   else if(key==="idx"){ sub=`Campaña ${S.campSel}/${String(S.campSel+1).slice(2)}${lo()}`; B=leerPantalla(renderIndices()); }
@@ -1524,7 +1529,8 @@ async function informePdf(inf){
   const nuevaPag=need=>{ if(y+need>PH-16){ pdf.addPage(); encab(); y=34; } };
   const colEst=s=>s?rgb(MARCA[s]):null;
   for(const b of inf.B){
-    if(b.h){ nuevaPag(16); pdf.setFillColor(...rgb(MARCA.turquesa)); pdf.rect(m,y-4,1.6,5.6,"F"); pdf.setFont("helvetica","bold"); pdf.setFontSize(12); pdf.setTextColor(...rgb(MARCA.petroleo)); pdf.text(pdfTxt(b.h),m+4,y); y+=5; }
+    if(b.p){ pdf.setFont("helvetica","normal"); pdf.setFontSize(10.5); const ls=pdf.splitTextToSize(pdfTxt(b.p),PW-2*m); nuevaPag(ls.length*5+4); pdf.setTextColor(27,46,48); ls.forEach((ln,i)=>pdf.text(ln,m,y+i*5)); y+=ls.length*5+5; }
+    else if(b.h){ nuevaPag(16); pdf.setFillColor(...rgb(MARCA.turquesa)); pdf.rect(m,y-4,1.6,5.6,"F"); pdf.setFont("helvetica","bold"); pdf.setFontSize(12); pdf.setTextColor(...rgb(MARCA.petroleo)); pdf.text(pdfTxt(b.h),m+4,y); y+=5; }
     else if(b.kpis){ const n=ancho?6:4, gap=3, kw=(PW-2*m-gap*(n-1))/n, kh=b.kpis.some(k=>k.sub)?21:16;
       b.kpis.forEach((k,i)=>{ const c=i%n; if(c===0){ if(i) y+=kh+gap; nuevaPag(kh+2); } const x=m+c*(kw+gap);
         pdf.setFillColor(...rgb(MARCA.claro)); pdf.setDrawColor(...rgb(MARCA.linea)); pdf.roundedRect(x,y,kw,kh,1.8,1.8,"FD");
@@ -1586,7 +1592,8 @@ function informeXlsx(inf){
   if(inf.sub){ fila([[inf.sub,11]]); merges.push(`A${r}:${col(ncol-1)}${r}`); }
   fila([[`Generado el ${fmtD(inf.fecha)}${S.set.operario?" por "+S.set.operario:""}`,11]]); merges.push(`A${r}:${col(ncol-1)}${r}`);
   for(const b of inf.B){
-    if(b.h){ fila([]); fila([[b.h,10]],18); }
+    if(b.p){ fila([[b.p,4]],Math.min(90,15*Math.ceil(String(b.p).length/110))); merges.push(`A${r}:${col(ncol-1)}${r}`); }
+    else if(b.h){ fila([]); fila([[b.h,10]],18); }
     else if(b.kpis){ fila([]); fila([["Indicador",3],["Valor",3],...(b.kpis.some(k=>k.sub)?[["Detalle",3]]:[])]);
       b.kpis.forEach(k=>{ const n=aNum(k.v), u=String(k.v).trim().match(/(%|kg|EV\/ha|cab\/ha|días?)$/); const est=k.s?{ok:13,warn:14,bad:15}[k.s]:null;
         fila([[k.l+(u&&n!=null?` (${u[1]})`:""),12],[n!=null?n:k.v,est||(n!=null?(Number.isInteger(n)?5:6):4)],...(k.sub?[[k.sub,4]]:[])]); largo(0,k.l); if(k.sub) largo(2,k.sub); }); }
@@ -2689,23 +2696,201 @@ const re0 = (re,e) => re.test(norm(e.obs||""));
 function renderConsultas(){
   if(!hojaAbierta("consultas","consultas")) return banners()+renderLock("consultas","consultas");
   const ch=S.chat||[];
-  return `${banners()}<h1>Consultas</h1>
+  return `${banners()}${cqHero()}
   <div class="grid" style="margin-bottom:10px">${vozBoton("consulta")}</div>
   <div style="display:flex;gap:8px;margin-bottom:14px"><input type="search" id="cq" placeholder="O escribí la pregunta…" enterkeyhint="search" autocomplete="off"><button class="btn solid" data-cq="1">Preguntar</button></div>
   ${ch.length?ch.map((c,i)=>`<div class="card"><p class="small muted" style="margin:0 0 6px">🗣 ${esc(c.q)}</p><p style="margin:0;font-size:17px;line-height:1.45">${esc(c.txt)}</p>
     ${c.n?`<details style="margin-top:8px"><summary class="small">Ver registros (${c.n}${c.n>c.ids.length?`, los últimos ${c.ids.length}`:""})</summary><div class="list">${c.ids.map(id=>S.R[id]).filter(Boolean).map(rowEv).join("")}</div></details>`:""}
-    <div class="chips" style="margin-top:8px">${"speechSynthesis" in window?`<button class="chip" data-cqoir="${i}">🔊 Escuchar</button>`:""}<button class="chip" data-cqcop="${i}">Copiar</button></div></div>`).join("")
+    <div class="chips" style="margin-top:8px">${"speechSynthesis" in window?`<button class="chip" data-cqoir="${i}">🔊 Escuchar</button>`:""}<button class="chip" data-cqcop="${i}">Copiar</button>${cqBtns(i)}</div></div>`).join("")
     :`<div class="card"><h3 style="margin-top:0">Preguntá lo que quieras de lo registrado</h3><p class="small muted" style="margin-top:0">Muertes, partos, stock, movimientos de potrero, vacunaciones, pedidos, ventas, tacto, destete, novedades o una caravana. Tocá un ejemplo:</p>
     <div class="chips">${CQ_EJ.map(x=>`<button class="chip" data-cqej="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>`}
   ${ch.length?`<div class="chips"><button class="chip" data-cqborrar="1">Borrar consultas</button><button class="chip" data-cqver="1">Ver ejemplos</button></div>`:""}`;
 }
+/* ====================== consultas: tablas y formatos (pedido de Carlos, 6/12/2026) ======================
+   La respuesta de cada consulta se puede llevar a PDF o Excel con la marca APSAVET, o a texto para WhatsApp.
+   Si la pregunta lo pide ("en PDF", "en Excel", "para WhatsApp") se arma solo. Acá se arman las tablas
+   (stock, movimientos de potrero, ubicación de lotes, sanidad y el resto de los registros). */
+const CONS_FMT=/\b(?:en|como|para|por|formato)\s+(?:un\s+|una\s+)?(pdf|excel|planilla|xlsx|whatsapp|wsp|wpp|texto|tabla|lista)\b|\b(pdf|excel|xlsx|whatsapp)\b/g;
+function consFormato(s){ const m=[...s.matchAll(CONS_FMT)].map(x=>x[1]||x[2]); if(m.includes("pdf")) return "pdf"; if(m.some(x=>/excel|planilla|xlsx/.test(x))) return "xlsx"; if(m.some(x=>/whatsapp|wsp|wpp|texto/.test(x))) return "txt"; return ""; }
+const CONS_CATS=[[/\bvacas?\b/,"vaca"],[/vaquillon/,"vaquill"],[/\bternero|\bternera/,"terner"],[/\btoros?\b/,"toro"],[/novill/,"novill"]];
+const eqP = (a,b) => !!a && !!b && String(a).split(/\s*,\s*/).some(x=>norm(x)===norm(b));
+const perTxtC = F => F.desde||F.hasta ? ` (${F.desde?fmtD(F.desde):"…"} a ${F.hasta?fmtD(F.hasta):"hoy"})` : "";
+function loteDeQuery(s,F){
+  if(F.lote) return F.lote;
+  const L=lotesE().map(l=>l.nombre).filter(n=>n&&norm(n).length>=2).sort((a,b)=>b.length-a.length);
+  return L.find(n=>new RegExp("(^|[^a-z0-9])"+norm(n).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"([^a-z0-9]|$)").test(s))||null;
+}
+
+/* ---- stock ---- */
+function consStock(s,F){
+  const E=estab(), k=stockCalc(E), B=[];
+  if(!k.L.length) return {tit:"Stock",lead:"Todavía no hay lotes cargados con sus cabezas (se cargan en Oficina → Lotes).",B};
+  const cats=CONS_CATS.filter(([re])=>re.test(s)).map(x=>x[1]);
+  const filas=cats.length?k.filas.filter(r=>cats.some(c=>{ const n=norm(r.c.nombre); return n.includes(c)&&!(c==="vaca"&&n.includes("vaquill")); })):k.filas;
+  const lote=loteDeQuery(s,F), pot=F.potrero, P=stockPotrero(k);
+  let lead=`Stock actual de ${E.nombre}: ${f0(k.tot)} cabezas (${f0(k.vientres)} vientres · ${f1(k.ev)} EV).`;
+  if(cats.length){ const t=filas.reduce((a,r)=>a+r.actual,0); lead=`${filas.length?filas.map(r=>`${r.c.nombre}: ${f0(r.actual)}`).join(" · "):"No hay animales de esa categoría"}${filas.length>1?` — total ${f0(t)}`:""}. Stock total del campo: ${f0(k.tot)} cabezas.`; }
+  if(lote){ const x=k.lotes.find(y=>norm(y.l.nombre)===norm(lote));
+    if(x){ const u=x.l.id?ubicLote(x.l):{}; const d=catsE().map(c=>[c,x.cat[c.id]||0]).filter(([c,v])=>v).map(([c,v])=>`${f0(v)} ${c.nombre.toLowerCase()}`).join(", ");
+      lead=`Lote ${x.l.nombre}: ${f0(x.actual)} cabezas${d?` (${d})`:""}${u.potrero?`, hoy en el potrero ${u.potrero}`:""}.`; } }
+  if(pot){ const g=P.filas.find(f=>!f.g.sin&&norm(f.g.p)===norm(pot));
+    lead=g?`Potrero ${g.g.p}: ${f0(g.tot)} cabezas (${g.lotes.join(", ")})${g.ha?` · ${f1(g.ha)} ha · ${f1(g.tot/g.ha)} cab/ha`:""}.`:`No hay animales en el potrero ${pot} según la ubicación actual de los lotes.`; }
+  const soloPot=/por potrero|carga/.test(s), soloLote=/por lote/.test(s), soloCat=/por categoria/.test(s), todo=!soloPot&&!soloLote&&!soloCat;
+  B.push({kpis:[{l:"Cabezas",v:f0(k.tot)},{l:"Vientres",v:f0(k.vientres)},{l:"EV",v:f1(k.ev)},...(haCria(E)?[{l:"EV/ha",v:f1(k.ev/haCria(E))}]:[])]});
+  if(todo||soloCat){ B.push({h:"Por categoría"},{tabla:{cols:["Categoría","Conteo","Nacim.","Entradas","Muertes","Salidas","Actual"],
+    filas:[...filas.map(r=>[r.c.nombre,f0(r.conteo),r.nac?"+"+f0(r.nac):"",r.ent?"+"+f0(r.ent):"",r.mue?"−"+f0(r.mue):"",r.sal?"−"+f0(r.sal):"",f0(r.actual)]),["Total",f0(filas.reduce((a,r)=>a+r.conteo,0)),"","","","",f0(filas.reduce((a,r)=>a+r.actual,0))]]}}); }
+  if(todo||soloLote){ const ls=k.lotes.filter(x=>!lote||norm(x.l.nombre)===norm(lote));
+    B.push({h:"Por lote"},{tabla:{cols:["Lote","Potrero hoy","Cabezas","Fecha del conteo"],filas:[...ls.map(x=>[x.l.nombre,x.l.id?(ubicLote(x.l).potrero||""):"",f0(x.actual),x.l.stockTs?fmtD(x.l.stockTs.slice(0,10)):""]),["Total","",f0(ls.reduce((a,x)=>a+x.actual,0)),""]]}}); }
+  if(todo||soloPot){ const fs=P.filas.filter(f=>!pot||(!f.g.sin&&norm(f.g.p)===norm(pot)));
+    B.push({h:"Por potrero"},{tabla:{cols:["Potrero","Lotes","Cabezas","Ha","Cab/ha","EV/ha"],filas:[...fs.map(f=>[f.g.sin?"Sin potrero":f.g.p,f.lotes.join(", "),f0(f.tot),f.ha?f1(f.ha):"",f.ha?f1(f.tot/f.ha):"",f.ha?f1(f.ev/f.ha):""]),["Total","",f0(fs.reduce((a,f)=>a+f.tot,0)),"","",""]]}}); }
+  return {tit:"Stock",sub:`Al ${fmtD(todayStr())}`,lead,B};
+}
+
+/* ---- dónde está cada lote ---- */
+function consUbic(s,F){
+  const lote=loteDeQuery(s,F), L=lotesE().filter(l=>!lote||norm(l.nombre)===norm(lote));
+  if(!L.length) return {tit:"Ubicación de los lotes",lead:"No hay lotes cargados.",B:[]};
+  const R=L.map(l=>{ const u=ubicLote(l), x=stockLote(l), d=diasDesde(u.desde); return {l,u,cab:x?x.actual:cabLote(l),d}; });
+  const lead=R.map(r=>`${r.l.nombre}: ${r.u.potrero?`potrero ${r.u.potrero}${r.u.parcela?" (parcela "+r.u.parcela+")":""}${r.d!=null?` desde el ${fmtD(r.u.desde)} (${r.d} días)`:""}`:r.u.salio?`salió del potrero ${r.u.de||"?"} el ${fmtD(r.u.salio)}`:"sin potrero anotado"}`).join(" · ");
+  return {tit:"Dónde está cada lote",sub:`Al ${fmtD(todayStr())}`,lead,B:[{tabla:{cols:["Lote","Potrero","Parcela","Desde","Días","Cabezas"],filas:R.map(r=>[r.l.nombre,r.u.potrero||"",r.u.parcela||"",r.u.desde?fmtD(r.u.desde):"",r.d!=null?f0(r.d):"",f0(r.cab)])}}]};
+}
+
+/* ---- movimientos de potrero (entradas, salidas, cambios de parcela) y pases entre lotes ---- */
+function movimientosPotrero(){
+  const ev=eventos().filter(e=>e.tipo==="lote"&&["ingreso","egreso","parcela"].includes(e.movimiento)).sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||""));
+  const donde={}, out=[];   // potrero de cada lote para reconstruir el "de dónde" en registros viejos
+  ev.forEach(e=>{ const ls=lotesNomDe(e).length?lotesNomDe(e):[e.lote||"Sin lote"];
+    ls.forEach(ln=>{ const k=norm(ln), ant=donde[k]||"";
+      if(e.movimiento==="ingreso"){ out.push({e,fecha:e.fecha,lote:ln,tipo:"Cambio de potrero",de:e.desdePotrero||ant,a:e.potrero||"",det:e.parcela?"parcela "+e.parcela:""}); donde[k]=e.potrero||""; }
+      else if(e.movimiento==="egreso"){ if(!e.auto) out.push({e,fecha:e.fecha,lote:ln,tipo:"Salida del potrero",de:e.potrero||ant,a:e.haciaPotrero||"",det:""}); donde[k]=""; }
+      else out.push({e,fecha:e.fecha,lote:ln,tipo:"Cambio de parcela",de:e.potrero||ant,a:e.potrero||ant,det:`parcela ${e.parcelaAnt||"?"} → ${e.parcela||"?"}`}); }); });
+  eventos().filter(e=>e.tipo==="hacienda"&&e.mov==="lote").forEach(e=>{ const ld=e.loteDestId&&loteById(e.loteDestId);
+    out.push({e,fecha:e.fecha,lote:e.lote||"",tipo:"Pase entre lotes",de:"lote "+(e.lote||"?"),a:"lote "+(ld?ld.nombre:(e.loteDest||"?")),det:`${e.cabezas||"?"} cab ${e.categoria||""}`.trim(),pase:true}); });
+  return out.sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
+}
+function consMov(s,F){
+  let de=null,a=null; const m=s.match(/(?:\bdel?|\bdesde(?:\s+el)?)\s+(?:potrero\s+)?(?:numero\s+)?([a-z0-9-]+)\s+(?:al|a|hacia|hasta(?:\s+el)?)\s+(?:(?:el\s+)?potrero\s+)?(?:numero\s+)?([a-z0-9-]+)/);
+  const nada=["los","las","lote","campo","otro","la","el","un","una","animales"];
+  if(m && !new RegExp("^\\s+de\\s+("+MESES_L.join("|")+")").test(s.slice(m.index+m[0].length)) && !nada.includes(m[1]) && !nada.includes(m[2])){ const v=x=>{ const n=vozNum(x); return n!=null?String(n):x; }; de=v(m[1]); a=v(m[2]); }
+  const lote=loteDeQuery(s,F), pot=de||a?null:F.potrero, soloPase=/pase|entre lotes/.test(s);
+  let R=movimientosPotrero().filter(r=>enPer(r.e,F)&&(!lote||norm(r.lote)===norm(lote))&&(!soloPase||r.pase));
+  if(de||a) R=R.filter(r=>!r.pase&&(!de||eqP(r.de,de))&&(!a||eqP(r.a,a)));
+  if(pot) R=R.filter(r=>!r.pase&&(eqP(r.de,pot)||eqP(r.a,pot)));
+  const que=de||a?`del potrero ${de||"?"} al ${a||"?"}`:pot?`del potrero ${pot}`:lote?`del lote ${lote}`:"";
+  const fila=r=>`el ${fmtD((r.fecha||"").slice(0,10))} ${r.pase?`pasaron ${r.det} del ${r.de} al ${r.a}`:r.tipo==="Cambio de parcela"?`el lote ${r.lote} cambió de ${r.det} en el potrero ${r.a}`:`el lote ${r.lote} ${r.a&&r.tipo!=="Salida del potrero"?`pasó${r.de?" del potrero "+r.de:""} al potrero ${r.a}`:`salió del potrero ${r.de||"?"}`}`}`;
+  const lead=R.length?`${R.length===1?"Encontré 1 movimiento":`Encontré ${R.length} movimientos`}${que?" "+que:""}${perTxtC(F)}. El último: ${fila(R[0])}.`:`No encontré movimientos${que?" "+que:""}${perTxtC(F)}. Los cambios de potrero salen de Campo → Recorrida y novedades (Entrada a potrero nuevo).`;
+  return {tit:"Movimientos de potrero",sub:[que?que.charAt(0).toUpperCase()+que.slice(1):"",perTxtC(F).trim()].filter(Boolean).join(" ")||"Todo lo cargado",lead,
+    B:R.length?[{tabla:{cols:["Fecha","Lote","Movimiento","De","A","Detalle","Cargó"],filas:R.map(r=>[fmtDT(r.fecha),r.lote,r.tipo,r.de?(r.pase?r.de:"potrero "+r.de):"",r.a?(r.pase?r.a:"potrero "+r.a):"",r.det,r.e.operario||""])}}]:[]};
+}
+
+/* ---- sanidad y vacunas ---- */
+const SAN_PAL=["aftosa","brucel","carbunc","clostrid","cobre","querato","diarrea","respirat","reproductiv","ivermect","levamisol","ricobendazol","desparasit","antiparasit","tuberc","raspaje","trich","campylo","mancha","vitamina","selenio","iatf"];
+function consSan(s,F){
+  const pal=SAN_PAL.filter(p=>s.includes(p)), plan=estab().plan||[];
+  const txtE=e=>{ const t=plan.find(x=>x.id===e.tarea); return norm([e.detalle,e.producto,e.obs,t&&t.nombre,t&&t.grupo].filter(Boolean).join(" ")); };
+  const lote=loteDeQuery(s,F);
+  let R=eventos().filter(e=>e.tipo==="sanidad"&&enPer(e,F)&&(!lote||lotesNomDe(e).some(n=>norm(n)===norm(lote)))&&(!F.potrero||norm(e.potrero)===norm(F.potrero)));
+  if(pal.length) R=R.filter(e=>{ const t=txtE(e); return pal.some(p=>t.includes(p)||(p==="desparasit"&&/ivermect|levamisol|ricobendazol|desparasit/.test(t))); });
+  const cat=CONS_CATS.filter(([re])=>re.test(s)).map(x=>x[1]); if(cat.length){ const R2=R.filter(e=>cat.some(c=>txtE(e).includes(c))); if(R2.length) R=R2; }
+  R.sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
+  const que=[pal.length?pal.join(", "):"", cat.length?cat.map(c=>({vaca:"vacas",vaquill:"vaquillonas",terner:"terneros",toro:"toros",novill:"novillos"})[c]).join(", "):"", lote?"lote "+lote:""].filter(Boolean).join(" · ");
+  const an=e=>num(e.cantidad)||(e.lista?e.lista.length:0);
+  let lead=R.length?`${R.length===1?"Hay 1 registro":`Hay ${R.length} registros`} de sanidad${que?" ("+que+")":""}${perTxtC(F)}. La última: ${fmtD((R[0].fecha||"").slice(0,10))} — ${R[0].detalle||"sanidad"}${R[0].producto?" · "+R[0].producto:""}${R[0].lote?" · lote "+R[0].lote:""}${an(R[0])?" · "+f0(an(R[0]))+" animales":""}.`
+    :`No hay vacunaciones ni tareas sanitarias cargadas${que?" de "+que:""}${perTxtC(F)}.`;
+  const pl=pal.length?plan.filter(t=>pal.some(p=>norm(t.nombre+" "+t.grupo).includes(p))&&Object.keys(t.meses||{}).length):[];
+  if(pl.length) lead+=` Según el plan sanitario: ${pl.map(t=>`${t.grupo} ${t.nombre.toLowerCase()} en ${Object.keys(t.meses).map(Number).sort((a,b)=>a-b).map(m=>MESES[m-1]).join(", ")}`).join("; ")}.`;
+  const B=[];
+  if(R.length) B.push({kpis:[{l:"Registros",v:f0(R.length)},{l:"Animales",v:f0(R.reduce((a,e)=>a+an(e),0))}]},{tabla:{cols:["Fecha","Tarea","Producto / dosis","Lote","Potrero","Animales","Cargó"],filas:R.map(e=>[fmtDT(e.fecha),e.detalle||"",e.producto||"",lotesNomDe(e).join(", "),e.potrero||"",an(e)?f0(an(e)):"",e.operario||""])}});
+  return {tit:"Sanidad y vacunas",sub:[que,perTxtC(F).trim()].filter(Boolean).join(" ")||"Todo lo cargado",lead,B};
+}
+
+/* ---- todo lo demás: el intérprete de siempre (partos, muertes, tacto, destete, novedades…) o búsqueda por palabra ---- */
+const CONS_STOP=new Set("cual cuales cuanto cuanta cuantos cuantas cuando donde como que quien hubo hay tengo tenemos fueron esta estan este estos estas para sobre desde hasta entre todos todas todo toda dame decime mostrame quiero saber registro registros cargado cargados cargadas informacion datos campo animales".split(" "));
+function consGeneral(s,F,why){
+  let rs, tit;
+  if(F.tipos.length){ rs=filtrar(F); tit=F.tipos.map(t=>TIPOS[t]?.pl||t).join(", "); }
+  else { const pal=s.replace(CONS_FMT," ").split(/[^a-z0-9]+/).filter(w=>w.length>=4&&!CONS_STOP.has(w));
+    if(!pal.length) return null;
+    rs=eventos().filter(e=>enPer(e,F)).filter(e=>{ const t=norm([detEv(e),e.obs,e.lote,e.potrero,e.categoria,e.causa,e.producto,e.detalle,e.destino,e.animal,e.madre].filter(Boolean).join(" ")); return pal.some(p=>t.includes(p)); }).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
+    if(!rs.length) return null; tit="Registros con "+pal.map(p=>`“${p}”`).join(", "); why=["texto: "+pal.join(", ")]; }
+  const cols=metricas(rs), B=[{kpis:cols.map(([k,l,fn])=>({l,v:String(fn(rs))}))}], g=F.grupo;
+  if(g&&rs.length){ const gr={}; rs.forEach(e=>{ const k=claveGrupo(e,g); (gr[k]=gr[k]||[]).push(e); }); const ks=ordenar(Object.keys(gr));
+    const nom=({dia:"Día",semana:"Semana",mes:"Mes",campana:"Campaña"})[g]||g.charAt(0).toUpperCase()+g.slice(1);
+    B.push({h:"Por "+nom.toLowerCase()},{tabla:{cols:[nom,...cols.map(c=>c[1])],filas:[...ks.map(k=>[k,...cols.map(c=>String(c[2](gr[k])))]),["Total",...cols.map(c=>String(c[2](rs)))]]}}); }
+  if(rs.length) B.push({h:`Registros (${rs.length})`},{tabla:{cols:["Fecha","Tipo","Lote","Potrero","Detalle","Cargó"],filas:rs.map(e=>[fmtDT(e.fecha),TIPOS[e.tipo]?.n||e.tipo,lotesNomDe(e).join(", "),e.potrero||"",detEv(e).trim()+(e.obs&&!detEv(e).includes(e.obs)?" · "+e.obs:""),e.operario||""])}});
+  const kp=cols.slice(1,4).map(([k,l,fn])=>`${l.toLowerCase()}: ${fn(rs)}`).join(", ");
+  const lead=rs.length?`${rs.length} ${rs.length===1?"registro":"registros"} (${why.join(", ")})${kp?" — "+kp:""}. El último: ${fmtDT(rs[0].fecha)} · ${TIPOS[rs[0].tipo]?.n||rs[0].tipo} · ${detEv(rs[0]).trim()}${rs[0].lote&&!detEv(rs[0]).includes(rs[0].lote)?" · lote "+rs[0].lote:""}.`:`No hay registros para: ${why.join(", ")}.`;
+  return {tit,sub:why.join(" · "),lead,B};
+}
+
+function consEstructura(q){
+  const s0=norm(q).replace(/[¿?¡!]/g," "), fmt=consFormato(s0), s=s0.replace(CONS_FMT," ").replace(/\s+/g," ").trim();
+  const {F,why}=parseQuery(s);
+  let r=null;
+  if(/donde (esta|estan)|en que potrero|ubicacion|ubicados/.test(s)) r=consUbic(s,F);
+  else if(/potrero|parcela|rotacion|pase|entre lotes/.test(s)&&/movi|mud|pas[oaeé]|pase|cambi|traslad|rotaci|entr[oa]|sali|ingres|llev/.test(s)) r=consMov(s,F);
+  else if(/\bmovi(miento|eron|mos|o|mo)/.test(s)&&!/venta|compra|refugo|hacienda|entrada|salida/.test(s)) r=consMov(s,F);
+  else if(/vacun|sanid|sanitari|tratam|desparasit|antiparasit|dosis|plan sanitario/.test(s)||SAN_PAL.some(p=>s.includes(p)&&p!=="iatf"&&p!=="reproductiv")) r=consSan(s,F);
+  else if(/stock|existencia|inventario|cuant[oa]s? (animales|cabezas|vacas|vaquillonas|terneros|terneras|toros|novillos|hay|tengo|tenemos)|cabezas hay|cuanta hacienda|carga (animal|por potrero)|cabezas por/.test(s)) r=consStock(s,F);
+  if(!r) r=consGeneral(s,F,why);
+  return r?{...r,q,fmt}:null;
+}
+
+/* ---- salida: pantalla, texto de WhatsApp ---- */
+function consBloques(B){
+  return B.map(b=>{
+    if(b.h) return `<div class="lbl" style="margin:14px 0 6px">${esc(b.h)}</div>`;
+    if(b.kpis) return `<div class="kpis">${b.kpis.map(k=>`<div class="kpi"><span>${esc(k.l)}</span><b>${esc(k.v)}</b></div>`).join("")}</div>`;
+    if(b.tabla){ const T=b.tabla, max=150, fs=T.filas.slice(0,max), tot=fs.length&&/^total/i.test(celdaT(fs[fs.length-1][0]));
+      return `<div class="scroll"><table><thead><tr>${T.cols.map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${fs.map((f,i)=>`<tr>${f.map(c=>`<td>${tot&&i===fs.length-1?`<b>${esc(celdaT(c))}</b>`:esc(celdaT(c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${T.filas.length>max?`<p class="small muted">Se muestran ${max} de ${T.filas.length}. El PDF y el Excel traen todos.</p>`:""}`; }
+    return "";
+  }).join("");
+}
+function consTexto(r){
+  let t=`*${estab().nombre} · ${r.tit}*\n${r.lead}`;
+  r.B.forEach(b=>{
+    if(b.h) t+=`\n\n*${b.h}*`;
+    else if(b.kpis) t+="\n"+b.kpis.map(k=>`${k.l}: ${k.v}`).join(" · ");
+    else if(b.tabla){ const T=b.tabla; t+="\n"+T.filas.slice(0,40).map(f=>"- "+f.map((c,i)=>{ const v=celdaT(c); return v&&i>0&&/^\d|^[+−-]\d/.test(v)&&T.cols[i]?`${T.cols[i].toLowerCase()} ${v}`:v; }).filter(Boolean).join(" · ")).join("\n")+(T.filas.length>40?`\n… y ${T.filas.length-40} más (en el PDF están todos)`:""); }
+  });
+  return t+`\n_APSAVET · Rodeo de cría · ${fmtD(todayStr())}_`;
+}
+const CQ_FMT_RAW=/\s*\b(?:en|como|para|por|formato)\s+(?:un\s+|una\s+)?(?:pdf|excel|planilla|xlsx|whats\s?app|wsp|wpp|texto)\b|\s*\b(?:pdf|excel|xlsx|whatsapp)\b/gi;
+const cqSinFmt = q => String(q||"").replace(CQ_FMT_RAW," ").replace(/\s+/g," ").trim();
+/* bloques del informe de una consulta: la respuesta y sus tablas */
+function cqInforme(c){
+  const est=consEstructura(c.q), B=[{p:c.txt}];
+  if(est&&est.B&&est.B.length) B.push(...est.B);
+  else if(c.ids&&c.ids.length){ const rs=c.ids.map(id=>S.R[id]).filter(Boolean);
+    B.push({h:c.n>rs.length?`Registros (los últimos ${rs.length} de ${c.n})`:`Registros (${rs.length})`},{tabla:{cols:["Fecha","Tipo","Lote","Potrero","Detalle","Cargó"],filas:rs.map(e=>[fmtDT(e.fecha),TIPOS[e.tipo]?.n||e.tipo,lotesNomDe(e).join(", "),e.potrero||"",detEv(e).trim(),e.operario||""])}}); }
+  return {tit:est&&!est.vacio?est.tit:"Consulta",sub:`“${cqSinFmt(c.q)}”`,B};
+}
+function cqTexto(c){
+  const I=cqInforme(c); let t=`*${estab().nombre} · ${cqSinFmt(c.q)}*\n${c.txt}`;
+  I.B.slice(1).forEach(b=>{
+    if(b.h) t+=`\n\n*${b.h}*`;
+    else if(b.kpis) t+="\n"+b.kpis.map(k=>`${k.l}: ${k.v}`).join(" · ");
+    else if(b.tabla){ const T=b.tabla; t+="\n"+T.filas.slice(0,40).map(f=>"- "+f.map((x,i)=>{ const v=celdaT(x); return v&&i>0&&/^\d|^[+−-]\d/.test(v)&&!/\d\/\d/.test(v)?`${T.cols[i].toLowerCase()} ${v}`:v; }).filter(Boolean).join(" · ")).join("\n")+(T.filas.length>40?`\n… y ${T.filas.length-40} más (en el PDF están todos)`:""); }
+  });
+  return t+`\n_APSAVET · Rodeo de cría · ${fmtD(todayStr())}_`;
+}
+function cqArchivo(i,fmt){
+  const c=(S.chat||[])[i]; if(!c) return;
+  if(fmt==="txt"){ copiar(cqTexto(c)); return; }
+  S.cqSel=i; compartirInforme("cons",fmt);
+}
+const cqBtns = i => `<button class="chip cq-f" data-cqinf="${i}" data-fmt="pdf">PDF</button><button class="chip cq-f" data-cqinf="${i}" data-fmt="xlsx">Excel</button><button class="chip cq-f" data-cqinf="${i}" data-fmt="txt">WhatsApp</button>`;
+const cqHero = () => `<div class="cons-hero"><div class="cons-logo">APSA<span>VET</span></div><div class="cons-tag">Asesoramiento en Producción y Salud Animal</div><div class="cons-campo">Rodeo de cría · ${esc(estab().nombre)}</div></div>`;
+
 function cqPreguntar(q, porVoz){
   q=String(q||"").trim(); if(!q) return toast("Escribí o decí la pregunta");
-  let a; try{ a=consultar(q); }catch(err){ console.error(err); a={txt:"Hubo un problema al buscar la respuesta. Probá preguntarlo de otra forma.",ids:[],n:0}; }
+  const fmt=consFormato(norm(q)), q2=cqSinFmt(q)||q;
+  let a; try{ a=consultar(q2); }catch(err){ console.error(err); a={txt:"Hubo un problema al buscar la respuesta. Probá preguntarlo de otra forma.",ids:[],n:0}; }
   S.chat=[{q,...a},...(S.chat||[])].slice(0,20);
   const el=$("#cq"); if(el){ el.value=""; el.blur(); }
   render(); window.scrollTo(0,0);
   if(porVoz) cqHablar(a.txt);
+  if(fmt) cqArchivo(0,fmt);
 }
 function cqHablar(txt){
   if(!("speechSynthesis" in window)) return;
@@ -2736,6 +2921,7 @@ document.addEventListener("click", e=>{
   if(d.voz){ vozToggle(d.voz); return; }
   if(d.cq){ cqPreguntar(($("#cq")||{}).value); return; }
   if(d.cqej){ cqPreguntar(d.cqej); return; }
+  if(d.cqinf!=null){ cqArchivo(Number(d.cqinf),d.fmt||"pdf"); return; }
   if(d.cqoir){ const c=(S.chat||[])[Number(d.cqoir)]; if(c) cqHablar(c.txt); return; }
   if(d.cqcop){ const c=(S.chat||[])[Number(d.cqcop)]; if(c) copiar(`${estab().nombre} · ${c.q}\n${c.txt}`); return; }
   if(d.cqborrar){ S.chat=[]; try{ speechSynthesis.cancel(); }catch(_){} render(); return; }
