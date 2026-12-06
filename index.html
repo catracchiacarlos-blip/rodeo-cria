@@ -278,7 +278,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v71";
+const APP_VER = "rc-v72";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1442,7 +1442,10 @@ function stockCalc(E,hasta){
   lotes.forEach(x=>{ const u=x.l.id?ubicLote(x.l):{potrero:""}; x._u=u; x.frag={[pk(u.potrero)]:{...x.cat}}; });
   eventos().filter(e=>e.tipo==="hacienda"&&e.mov==="traspot"&&(!hasta||(e.fecha||"").slice(0,10)<=hasta)).sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")).forEach(e=>{
     const x=lotes.find(y=>y.l.id&&matchLote(e,y.l)); if(!x) return; const n=num(e.cabezas)||0; if(!n) return;
-    if(x._u.desde && (e.fecha||"")<x._u.desde) return; if(x.l.stockTs && (e.fecha||"")<x.l.stockTs) return;   // vale si es del momento del conteo o después
+    const mv=eventos().filter(m=>m.tipo==="lote"&&matchLote(m,x.l)&&(m.movimiento==="ingreso"||m.movimiento==="egreso")).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||"").localeCompare(a.creado||""))[0];
+    if(mv && ((e.fecha||"")<mv.fecha || ((e.fecha||"")===mv.fecha && (e.creado||"")<(mv.creado||"")))) return;   // el lote entero se movió después: se juntó
+    if(!mv && x._u.desde && (e.fecha||"").slice(0,10)<x._u.desde.slice(0,10)) return;
+    if(x.l.stockTs && (e.fecha||"")<x.l.stockTs) return;   // vale si es del momento del conteo o después
     const cid=catDe(e.categoria||"",x.l,true), a=e.potreroDesde===SINPOT?"~":pk(e.potreroDesde), b=pk(e.potrero);
     x.frag[a]=x.frag[a]||{}; x.frag[b]=x.frag[b]||{}; x.frag[a][cid]=(x.frag[a][cid]||0)-n; x.frag[b][cid]=(x.frag[b][cid]||0)+n;
   });
@@ -2392,7 +2395,33 @@ function vozTipo(txt){
   if(/hace falta|hacen falta|falta\w*\b(?!.*agua)|necesit|pedido|traer|comprar|mandar|pedir/.test(t)) return "pedido";
   if(/molino|bebida|bebedero|tanque|bomba|alambrad/.test(t)) return "instal";
   if(/\bvend|\bcargamos|\bcompr|refugo|consumo|carneamos|se llevaron|trajeron|entraron \d|salieron \d/.test(t)) return "hacienda";
+  if(vozTraspot(" "+t+" ")) return "hacienda";   // "mover 3 vacas del potrero 1 al potrero 3"
+  if(/\b(pas\w*|mov\w*|cambi\w*)\b.*\b(al|a el|para el) lote\b/.test(t)) return "hacienda";
   return "lote";
+}
+/* pase de animales entre potreros dictado: "pasamos 3 vacas del potrero 1 al potrero 3" → {desde,hacia} con los nombres que ya tiene la app ("Uno", "Tres") */
+function vozPotNom(tok){
+  if(!tok) return null; const k=norm(tok), n=vozNum(tok);
+  const ps=[...potrerosE(), ...lotesE().map(l=>ubicLote(l).potrero).filter(Boolean)];
+  const hit=ps.find(p=>norm(p)===k) || (n!=null?ps.find(p=>vozNum(p)===n||norm(p)===String(n)):null);
+  if(hit) return hit; if(["sin","ningun","ninguno"].includes(k)) return SINPOT; return n!=null?String(n):tok.charAt(0).toUpperCase()+tok.slice(1);
+}
+function vozTraspot(t){
+  const W="(?:numero\\s+|nro\\s+)?([a-z0-9]+)";
+  if(!/\b(potrero|cuadro)s?\b/.test(t)) return null;
+  const known=tok=>{ const k=norm(tok), n=vozNum(tok); return potrerosE().some(p=>norm(p)===k||(n!=null&&(vozNum(p)===n||norm(p)===String(n)))); };
+  const busca=(pre)=>{ const m=t.match(new RegExp("\\b(?:"+pre+")\\s+(?:potrero|cuadro)\\s+"+W)); if(m) return m[1];
+    const re=new RegExp("\\b(?:"+pre+")\\s+(?:numero\\s+)?([a-z0-9]+)","g"); let x; while((x=re.exec(t))) if(known(x[1])) return x[1]; return null; };   // "al cuatro", sin decir "potrero"
+  const d0=busca("del|de el|desde el|desde|de"), h0=busca("al|a el|hacia el|hacia|para el|a");
+  if(!d0||!h0) return null; const desde=vozPotNom(d0), hacia=vozPotNom(h0); if(!desde||!hacia||norm(desde)===norm(hacia)) return null; return {desde,hacia};
+}
+/* categoría dicha en general ("vacas", "toros"): la que más hay en ese potrero */
+function vozCatPot(t,desde){
+  const C=catsE(), exacta=C.map(c=>[c,norm(c.nombre)]).filter(([,k])=>k.length>=3&&t.includes(" "+k)).sort((a,b)=>b[1].length-a[1].length)[0]; if(exacta) return exacta[0].nombre;
+  const G=[["vaquill",/\bvaquill/],["terner",/\bterner|\bguachit/],["toro",/\btoros?\b/],["vaca",/\bvacas?\b/],["novill",/\bnovill/]].find(([,re])=>re.test(t)); if(!G) return null;
+  const out=desde?stockEnPotrero(desde).out:Object.fromEntries(stockCalc().filas.map(r=>[r.c.id,r.actual]));
+  const cs=C.filter(c=>{ const n=norm(c.nombre); return n.includes(G[0])&&!(G[0]==="vaca"&&n.includes("vaquill")); }).sort((a,b)=>(out[b.id]||0)-(out[a.id]||0)||(norm(a.nombre).includes("rechazo")-norm(b.nombre).includes("rechazo")));
+  return cs[0]?cs[0].nombre:null;
 }
 // completa el formulario con lo que entiende; devuelve la lista de lo que entendió (para avisar)
 function aplicarVoz(f, txt, todo){
@@ -2432,6 +2461,28 @@ function aplicarVoz(f, txt, todo){
     const lista=(f.categoria||"ternero")==="ternero"?CAUSAS_TERNERO:CAUSAS_ADULTO;
     const c=VOZ_CAUSAS.find(([n,re])=>lista.includes(n)&&re.test(t)); if(c) set("causa",c[0],c[0]);
   }
+  if(f.tipo==="muerte" && !f.animal && !(num(f.cabezas)>1)){ set("animalTipo","sin"); ok.push("Sin identificar"); }
+  if(f.tipo==="toro"){
+    const a=vozId(t,"toro|caravana|numero"); if(a){ set("animalTipo",vozTipoId(a)); set("animal",a,"Toro "+a); }
+    if(/no apto|no sirve|descart/.test(t)) set("aptitud","no","No apto"); else if(/\bapto\b|sirve|esta bien/.test(t)) set("aptitud","apto","Apto");
+    const ce=t.match(new RegExp(NPAT+"\\s*(?:de )?(?:cm|centimetros)\\b")); if(ce) set("ce",String(vozNum(ce[1])),"CE "+vozNum(ce[1])+" cm");
+    if(/tricho\w* (negativ|neg)/.test(t)) set("tricho","neg","Tricho neg."); else if(/tricho\w* positiv/.test(t)) set("tricho","pos","Tricho pos.");
+    if(/campylo\w* (negativ|neg)/.test(t)) set("campylo","neg","Campylo neg."); else if(/campylo\w* positiv/.test(t)) set("campylo","pos","Campylo pos.");
+  }
+  if(f.tipo==="sanidad"){
+    const grupoDe=[["Terneros",/terner/],["Vaquillonas",/vaquill/],["Toros",/\btoros?\b/],["Vacas",/\bvacas?\b/]].find(([,re])=>re.test(t));
+    const g=grupoDe?grupoDe[0]:(l?(sumCats(l,c=>norm(c.nombre).includes("vaquill"))>sumCats(l,c=>/^vaca/.test(norm(c.nombre)))?"Vaquillonas":sumCats(l,c=>norm(c.nombre).includes("toro"))>cabLote(l)/2?"Toros":"Vacas"):"Vacas");
+    const pal=x=>norm(x).split(/[^a-z0-9]+/).filter(w=>w.length>=5&&!["vacuna","terneros","vacas","toros","vaquillonas"].includes(w));
+    const cand=(estab().plan||[]).map(x=>({x,p:pal(x.nombre).filter(w=>t.includes(w.slice(0,6))).length+(x.grupo===g?0.5:0)})).filter(o=>o.p>=1).sort((a,b)=>b.p-a.p)[0];
+    if(cand) set("tarea",cand.x.id,cand.x.nombre+(cand.x.grupo!=="Reproductivo"?" ("+cand.x.grupo.toLowerCase()+")":""));
+    if(f.loteId && !String(f.cantidad||"").trim()) set("cantidad",String(fLoteIds(f).reduce((a,id)=>a+cabLote(loteById(id)),0)));
+  }
+  if(f.tipo==="entore"){
+    if(/sal\w* (?:los )?toros|sacamos (?:los )?toros|fin del? entore/.test(t)) set("movimiento","fin","Salen los toros");
+    if(/\biatf\b|insemin/.test(t)) set("servicio","iatf","IATF");
+    const tr=t.match(new RegExp("\\b"+NPAT+"\\s+toros?\\b")); if(tr) set("toros",String(vozNum(tr[1])),vozNum(tr[1])+" toros");
+    if(f.loteId && !String(f.vientres||"").trim()){ const lv=loteById(f.loteId); set("vientres",String(vientresLote(lv)||cabLote(lv))); }
+  }
   if(f.tipo==="pedido"){
     const c=VOZ_PEDIDOS.find(([,re])=>re.test(t)); if(c) set("categoria",c[0],c[0]);
     if(/urgente|ya mismo|cuanto antes|hoy mismo|lo antes posible|rapido/.test(t)) set("valor","urgente","Urgente");
@@ -2455,16 +2506,31 @@ function aplicarVoz(f, txt, todo){
     if(/alambr\w*\b.*\b(cortad|roto|caido|flojo|en el suelo)/.test(t)) set("alambrado","malo","Alambrado mal");
     else if(/alambr\w*\b.*\b(bien|sano)/.test(t)) set("alambrado","bueno","Alambrado bien");
   }
-  if(f.tipo==="hacienda"){
-    const mv=[["venta",/\bvend/],["compra",/\bcompr/],["refugo",/refugo/],["consumo",/consumo|carneamos|carnear/],["trasSal",/sale\w* a otro campo|se llevaron a|fueron a otro campo/],["trasEnt",/vin\w* de otro campo|trajeron de|entraron de/],["lote",/pas\w* (?:al|de) lote|otro lote/]].find(([,re])=>re.test(t));
+  const tp=f.tipo==="hacienda"?vozTraspot(t):null;
+  if(tp){
+    if(f.mov!=="traspot"){ f.mov="traspot"; ok.push("Pasa a otro potrero"); }
+    set("potreroDesde",tp.desde,"De "+tp.desde); set("potrero",tp.hacia,"a "+tp.hacia);
+    const cb=t.match(new RegExp("\\b"+NPAT+"\\s+(?:cabezas|vacas|terneros|terneras|vaquillonas|toros|novillos|novillitos|animales|vientres)\\b")); if(cb) set("cabezas",String(vozNum(cb[1])),vozNum(cb[1])+" cabezas");
+    const c=vozCatPot(t,f.potreroDesde); if(c) set("categoria",c,c);
+  }
+  if(f.tipo==="hacienda"&&!tp){
+    const mv=[["venta",/\bvend/],["compra",/\bcompr/],["refugo",/refugo/],["consumo",/consumo|carneamos|carnear/],["trasSal",/sale\w* a otro campo|se llevaron a|fueron a otro campo/],["trasEnt",/vin\w* de otro campo|trajeron de|entraron de/],["lote",/\b(?:pas|mov|cambi)\w*\b.*\b(?:al|del|a el|de el) lote\b|otro lote/]].find(([,re])=>re.test(t));
     if(mv) set("mov",mv[0],MOVS.find(x=>x[0]===mv[0])[1]);
+    if(f.mov==="lote"){   // "pasamos 2 vacas del lote A al lote B"
+      const lp=re=>{ const m=t.match(re); if(!m) return null; const k=m[1]; return lotesE().filter(l=>k.startsWith(norm(l.nombre))).sort((a,b)=>b.nombre.length-a.nombre.length)[0]||null; };
+      const lo=lp(/\b(?:del|de el|desde el) lote ([a-z0-9 ]+)/), ld=lp(/\b(?:al|a el|para el) lote ([a-z0-9 ]+)/);
+      if(lo){ f.loteId=lo.id; f.loteIds=[lo.id]; f.lote=lo.nombre; V.loteId=lo.id; ok.push("Del lote "+lo.nombre); }
+      else if(ld){ const otros=lotesE().filter(l=>l.id!==ld.id); if(otros.length===1){ f.loteId=otros[0].id; f.loteIds=[otros[0].id]; f.lote=otros[0].nombre; V.loteId=otros[0].id; ok.push("Del lote "+otros[0].nombre); } }
+      if(ld && ld.id!==f.loteId){ f.loteDestId=ld.id; ok.push("Al lote "+ld.nombre); }
+    }
     const cb=t.match(new RegExp("\\b"+NPAT+"\\s+(?:cabezas|vacas|terneros|terneras|vaquillonas|toros|novillos|novillitos|animales|vientres)\\b"));
     if(cb) set("cabezas",String(vozNum(cb[1])),vozNum(cb[1])+" cabezas");
-    const cat=catsE().map(c=>[c.nombre,norm(c.nombre)]).filter(([,k])=>k.length>=3&&t.includes(k)).sort((a,b)=>b[1].length-a[1].length)[0];
-    if(cat) set("categoria",cat[0],cat[0]);
+    const tSinLote=lotesE().reduce((a,l)=>a.replace(new RegExp("\\blote "+norm(l.nombre).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","g")," "),t);   // "al lote toros" no es la categoría
+    const cat=vozCatPot(tSinLote,null);
+    if(cat) set("categoria",cat,cat);
     const p=t.match(new RegExp(NPAT+"\\s*(?:kilos|kilo|kg|kgs)\\b"));
     if(p){ if(/promedio|cada uno|por cabeza/.test(t)) set("pesoProm",String(vozNum(p[1])),p[1]+" kg prom."); else set("kg",String(vozNum(p[1])),p[1]+" kg"); }
-    setLote();
+    if(f.mov!=="lote") setLote();
   }
   f.obs=(String(f.obs||"").trim()?String(f.obs).trim()+"\n":"")+"(voz) "+String(txt).trim();
   return ok;
@@ -2653,9 +2719,9 @@ function consultar(q){
     if(ubiRe.test(t)&&!movRe.test(t)){
       return R(L.slice(0,12).map(l=>{ const u=ubicLote(l); return u.potrero?`${l.nombre}: potrero ${u.potrero}${u.parcela?", parcela "+u.parcela:""}${u.desde?`, desde el ${fDia(u.desde)} (${fHace(u.desde)})`:""}`:u.salio?`${l.nombre}: salió del potrero ${u.de||""} el ${fDia(u.salio)} y no tiene entrada nueva`:`${l.nombre}: sin potrero cargado`; }).join(". ")+".");
     }
-    const mv=ev.filter(e=>enPer(e,P)&&((e.tipo==="lote"&&["ingreso","parcela"].includes(e.movimiento))||(e.tipo==="lote"&&e.movimiento==="egreso"&&!e.auto)||(e.tipo==="hacienda"&&e.mov==="lote"))&&L.some(l=>matchLote(e,l)||(e.tipo==="hacienda"&&(e.loteDestId===l.id||norm(e.loteDest||"")===norm(l.nombre)))));
+    const mv=ev.filter(e=>enPer(e,P)&&((e.tipo==="lote"&&["ingreso","parcela"].includes(e.movimiento))||(e.tipo==="lote"&&e.movimiento==="egreso"&&!e.auto)||(e.tipo==="hacienda"&&(e.mov==="lote"||e.mov==="traspot")))&&L.some(l=>matchLote(e,l)||(e.tipo==="hacienda"&&(e.loteDestId===l.id||norm(e.loteDest||"")===norm(l.nombre)))));
     if(!mv.length) return R(`No hay movimientos de potrero registrados${P?" "+P.label:""} para ${L.length===lotesE().length?"ningún lote":nomLotes(L)}.`);
-    const desc=e=>e.tipo==="hacienda"?`pasaron ${e.cabezas||""} cabezas del lote ${e.lote} al lote ${e.loteDest||""}`:e.movimiento==="ingreso"?`entró al potrero ${e.potrero}${e.desdePotrero?" (venía del "+e.desdePotrero+")":""}`:e.movimiento==="parcela"?`cambió a la parcela ${e.parcela}${e.parcelaAnt?" (venía de la "+e.parcelaAnt+")":""} del potrero ${e.potrero||""}`:`salió del potrero ${e.potrero}`;
+    const desc=e=>e.tipo==="hacienda"&&e.mov==="traspot"?`pasaron ${e.cabezas||""} ${String(e.categoria||"cabezas").toLowerCase()} del potrero ${e.potreroDesde||""} al ${e.potrero||""}`:e.tipo==="hacienda"?`pasaron ${e.cabezas||""} cabezas del lote ${e.lote} al lote ${e.loteDest||""}`:e.movimiento==="ingreso"?`entró al potrero ${e.potrero}${e.desdePotrero?" (venía del "+e.desdePotrero+")":""}`:e.movimiento==="parcela"?`cambió a la parcela ${e.parcela}${e.parcelaAnt?" (venía de la "+e.parcelaAnt+")":""} del potrero ${e.potrero||""}`:`salió del potrero ${e.potrero}`;
     const porL=L.map(l=>[l,mv.filter(e=>matchLote(e,l)||(e.tipo==="hacienda"&&(e.loteDestId===l.id||norm(e.loteDest||"")===norm(l.nombre)))).sort((a,b)=>b.fecha.localeCompare(a.fecha))]).filter(x=>x[1].length).slice(0,6);
     return R(porL.map(([l,a])=>`${l.nombre}: el último movimiento fue el ${fDia(a[0].fecha)} (${fHace(a[0].fecha)}), ${desc(a[0])}.${a.length>1?" Antes: "+a.slice(1,4).map(e=>`${fDia(e.fecha)}, ${desc(e)}`).join("; ")+".":""}`).join(" "), mv);
   }
@@ -2668,6 +2734,12 @@ function consultar(q){
     const E=estab(), k=stockCalc(E,corte&&corte<todayStr()?corte:null);
     const catOk=r=>{ if(!suj) return true; const n=norm(r.c.nombre); return suj==="vaca"?(n.startsWith("vaca")||(/vientre/.test(t)&&r.c.vientre)):suj==="vaquillona"?n.includes("vaquill"):suj==="ternero"?n.includes("terner"):n.startsWith("toro"); };
     if(!k.L.length) return R("No hay lotes cargados, así que no tengo el stock. Se cargan en Oficina → Lotes con sus cabezas.");
+    const pq=t.match(/\b(?:en el|del|el|de el)\s+(?:potrero|cuadro)\s+(?:numero\s+)?([a-z0-9]+)/);
+    if(pq){ const pn=vozPotNom(pq[1]), P2=stockPotrero(k), g=P2.filas.find(x=>!x.g.sin&&norm(x.g.p)===norm(pn));
+      if(!g) return R(`En el potrero ${pn} no hay animales.`);
+      const pares=P2.cols.map((r,i)=>[r,g.v[i]]).filter(([r,v])=>v&&catOk(r));
+      const tt=pares.reduce((a,[,v])=>a+v,0);
+      return R(`Potrero ${g.g.p}: hoy hay ${plural(tt,suj?SUJ_TXT[suj][0]:"cabeza",suj?SUJ_TXT[suj][1]:"cabezas")}${pares.length>1||!suj?" ("+pares.map(([r,v])=>`${f0(v)} ${r.c.nombre.toLowerCase()}`).join(", ")+")":""}. Lotes: ${g.lotes.join(", ")}.${g.ha?` ${f1(g.ha)} ha, ${f1(g.tot/g.ha)} cab/ha.`:""}`); }
     if(Ls.length){ const fl=k.lotes.filter(x=>Ls.some(l=>l.id===x.l.id));
       return R(fl.map(x=>{ const cats=catsE(E).map(c=>[c.nombre.toLowerCase(),x.cat[c.id]||0]); return `${x.l.nombre}: ${inicial?`conteo inicial ${plural(x.conteo,"cabeza")}${x.l.stockTs?" (contado el "+fDia(x.l.stockTs)+")":""}, hoy`:"hoy"} ${plural(x.actual,"cabeza")}${x.mas||x.menos?` (${[x.mas?"+"+f0(x.mas):"",x.menos?"−"+f0(x.menos):""].filter(Boolean).join(", ")} desde el conteo)`:""}. ${cqLista(cats)}`; }).join(". ")+"."); }
     const F=k.filas.filter(catOk);
