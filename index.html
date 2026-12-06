@@ -43,7 +43,7 @@ header small{display:block;font-size:12px;letter-spacing:.06em;text-transform:up
 .dot.off{background:#F2B544}.dot.err{background:#FF7A6B}
 main{padding:14px 14px 170px;max-width:760px;margin:0 auto}
 nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
-nav.tabs button{flex:1;border:0;background:none;padding:10px 4px 12px;font-size:14px;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button{flex:1;border:0;background:none;padding:10px 2px 12px;font-size:13px;min-width:0;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button[aria-current=page]{color:var(--brand2);font-weight:700}
 nav.tabs svg{width:24px;height:24px}
 h1{font-size:24px;margin:4px 0 12px}
@@ -172,6 +172,7 @@ svg text{font-family:system-ui,sans-serif}
 <main id="app"></main>
 <div id="savebar"></div>
 <nav class="tabs" id="tabs">
+  <button data-tab="consultas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h.01"/></svg>Consultas</button>
   <button data-tab="rebano"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg>Rebaño</button>
   <button data-tab="campo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/></svg>Campo</button>
   <button data-tab="manga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 4v16M20 4v16M4 8h16M4 16h16M10 8v8M14 8v8"/></svg>Manga</button>
@@ -273,7 +274,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v57";
+const APP_VER = "rc-v58";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -309,7 +310,7 @@ const S = {
   outbox:{},       // id -> true (pendientes de subir)
   set:{api:"", codigo:"", operario:"", estab:"", potrero:"", lote:""},
   lastSync:0, syncState:"idle", syncErr:"",
-  tab:"rebano", view:"home", f:null, sub:"resumen",
+  tab:"consultas", view:"home", f:null, sub:"resumen",
   base:{},         // id -> última versión de cada configuración que vino del servidor
   unl:{},          // estab -> {campo,manga,oficina}: clave con la que se desbloqueó en este celular
   serie:[], q:"", filt:null, campSel:null, calYear:new Date().getFullYear(), editId:null, imp:null
@@ -958,11 +959,12 @@ function guardar(){
 }
 
 /* ====================== claves por sección ====================== */
-const SECC = [["campo","Campo"],["manga","Manga"],["oficina","Oficina"]];
+const SECC = [["campo","Campo"],["manga","Manga"],["oficina","Oficina"],["consultas","Consultas"]];
 const HOJAS = {
   campo:[["parto","Parto"],["muerte","Muerte"],["lote","Recorrida y novedades"],["pedido","Pedidos"],["instal","Bebidas y molino"],["hacienda","Entradas y salidas"]],
   manga:[["tacto","Tacto"],["ia","Inseminación"],["cc","Condición corporal"],["destete","Destete"],["pesada","Pesada"],["toro","Toros"],["entore","Entore"],["sanidad","Sanidad"]],
-  oficina:[["resumen","Resumen"],["lotes","Lotes"],["indicadores","Indicadores"],["indices","Índices"],["calendario","Calendario"],["datos","Datos"],["ajustes","Ajustes"]]
+  oficina:[["resumen","Resumen"],["lotes","Lotes"],["indicadores","Indicadores"],["indices","Índices"],["calendario","Calendario"],["datos","Datos"],["ajustes","Ajustes"]],
+  consultas:[["consultas","Consultas"]]
 };
 const claves = (E=estab()) => E.claves||{};
 const seccDeHoja = h => Object.keys(HOJAS).find(s=>HOJAS[s].some(x=>x[0]===h));
@@ -985,7 +987,7 @@ function renderLock(s=S.tab, h=null){
   <div class="card"><p style="margin-top:0">${msg}</p>
     ${fld("Clave",`<input type="password" id="lk-in" autocapitalize="off" autocomplete="off">`)}
     <button class="btn solid block" data-unlock="${esc(s+(h?"."+h:""))}">Entrar</button>
-    ${h&&s!=="oficina"?`<button class="btn block" data-lkback="1" style="margin-top:8px">Volver</button>`:""}</div>`;
+    ${h&&s!=="oficina"&&s!=="consultas"?`<button class="btn block" data-lkback="1" style="margin-top:8px">Volver</button>`:""}</div>`;
 }
 function desbloquear(cod){
   const [s,h]=String(cod||S.tab).split(".");
@@ -1057,6 +1059,7 @@ function renderHome(){
   const ev=eventos(), hoy=todayStr();
   const hoyEv=ev.filter(e=>(e.fecha||"").startsWith(hoy));
   const partos=hoyEv.filter(e=>e.tipo==="parto");
+  if(S.tab==="consultas") return renderConsultas();
   // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
   if(S.tab==="rebano"){
     if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
@@ -1302,7 +1305,7 @@ function metricas(rs){
 }
 /* ----- stock: conteo de cada lote + nacimientos y entradas − muertes y salidas cargadas después del conteo ----- */
 const SALIDAS=["venta","refugo","trasSal","cesSal","consumo","otras"], ENTRADAS=["compra","trasEnt","cesEnt"];
-function stockCalc(E){
+function stockCalc(E,hasta){
   E=E||estab(); const L=lotesE(E), C=catsE(E);
   const val=(l,c)=>num((l.comp||{})[c.id])||0;
   const R={}; C.forEach(c=>R[c.id]={c,conteo:0,nac:0,ent:0,mue:0,sal:0});
@@ -1323,7 +1326,7 @@ function stockCalc(E){
   const sinFecha=L.filter(l=>!l.stockTs).map(l=>l.nombre);
   const fuera=[], hace30=x=>{ const d=new Date(x.slice(0,10)+"T12:00"); d.setDate(d.getDate()-30); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
   const cuenta=e=>(e.tipo==="muerte")||(e.tipo==="hacienda"&&(SALIDAS.includes(e.mov)||ENTRADAS.includes(e.mov)||e.mov==="lote"))||(e.tipo==="parto"&&e.estado!=="muerto");
-  eventos().forEach(e=>{
+  eventos().filter(e=>!hasta||(e.fecha||"").slice(0,10)<=hasta).forEach(e=>{
     if(cuenta(e)&&e.tipo!=="parto"&&!e.stkIgn){ const l0=L.find(x=>matchLote(e,x));
       if(l0&&l0.stockTs&&!((e.fecha||"")>l0.stockTs)&&(e.fecha||"")>=hace30(l0.stockTs)) fuera.push({e,l:l0,motivo:"antes"});
       else if(!l0&&e.mov!=="lote") fuera.push({e,l:null,motivo:"sinlote"}); }
@@ -2354,6 +2357,7 @@ function aplicarVoz(f, txt, todo){
   return ok;
 }
 function vozBoton(modo){
+  if(modo==="consulta") return `<button class="big dark wide voz ${VOZ.on?"on":""}" data-voz="consulta"><b>🎤 ${VOZ.on?"Escuchando… tocá para terminar":"Preguntar hablando"}</b><span id="voz-txt">${VOZ.on?esc(VOZ.txt||"Hablá ahora"):"Ej.: «¿cuántos terneros murieron en noviembre?». La app contesta y te lo lee."}</span></button>`;
   if(modo==="home") return `<button class="big dark wide voz ${VOZ.on?"on":""}" data-voz="home"><b>🎤 ${VOZ.on?"Escuchando… tocá para terminar":"Cargar por voz"}</b><span id="voz-txt">${VOZ.on?esc(VOZ.txt||"Hablá ahora"):"Ej.: «murió un ternero de la vaca 345 en el potrero 5, diarrea». La app arma la planilla y vos revisás."}</span></button>`;
   return `<button type="button" class="btn block vozbtn ${VOZ.on?"on":""}" data-voz="form">🎤 ${VOZ.on?"Escuchando… tocá para terminar":"Dictar por voz"}</button>
   <p class="small muted" id="voz-txt" style="margin:-6px 0 12px">${VOZ.on?esc(VOZ.txt||"Hablá ahora"):"Decí todo junto y la app completa lo que entienda. Lo dictado queda en Observaciones."}</p>`;
@@ -2361,6 +2365,7 @@ function vozBoton(modo){
 function refrescarVoz(){ document.querySelectorAll("[data-voz]").forEach(b=>{ const tmp=document.createElement("div"); tmp.innerHTML=vozBoton(b.dataset.voz); const nb=tmp.firstElementChild; b.replaceWith(nb); }); if(S.view==="form"){ const p=$("#voz-txt"); if(p && p.tagName==="P") p.textContent=VOZ.on?(VOZ.txt||"Hablá ahora"):"Decí todo junto y la app completa lo que entienda. Lo dictado queda en Observaciones."; } }
 function vozToggle(modo){
   if(VOZ.on){ try{ VOZ.rec.stop(); }catch(_){ } return; }
+  if(!SRec && modo==="consulta"){ toast("En este celular la app no puede escuchar directo: tocá la casilla y usá el micrófono del teclado",4500); const c=$("#cq"); c&&c.focus(); return; }
   if(!SRec){ toast("En este celular la app no puede dictar: usá el micrófono del teclado en Observaciones",4500); if(modo==="home") nuevo("lote"); setTimeout(()=>{ const ta=document.querySelector('textarea[data-f="obs"]'); ta&&ta.focus(); },80); return; }
   const r=new SRec(); r.lang="es-AR"; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
   let fin=""; VOZ.on=true; VOZ.rec=r; VOZ.txt=""; VOZ.err="";
@@ -2373,6 +2378,7 @@ function vozToggle(modo){
 function vozFin(modo, txt){
   refrescarVoz();
   if(!txt){ toast(VOZ.err==="not-allowed"||VOZ.err==="service-not-allowed"?"Falta el permiso del micrófono: habilitalo para esta página":VOZ.err==="network"?"El dictado necesita señal. Escribilo en Observaciones y guardalo igual":"No se escuchó nada. Tocá de nuevo y hablá",4000); return; }
+  if(modo==="consulta"){ cqPreguntar(txt,true); return; }
   if(modo==="home"){ const tipo=vozTipo(txt); S.vozPend={tipo,txt}; nuevo(tipo); return; }
   if(!S.f) return;
   // se interpreta todo lo dictado en este formulario junto, para no perder el hilo ("…un ternero… y la vaca estaba flaca")
@@ -2384,6 +2390,328 @@ function vozFin(modo, txt){
 function vozPendiente(){
   const p=S.vozPend; if(!p||!S.f||S.editId) return; S.vozPend=null; if(S.f.tipo!==p.tipo) return;
   const ok=aplicarVoz(S.f,p.txt); setTimeout(()=>toast(`${TIPOS[p.tipo].n}${ok.length?": "+ok.join(" · "):""}. Revisá y guardá`,4500),60);
+}
+
+/* ====================== consultas (pedido de Carlos, 6/12/2026) ======================
+   Se pregunta hablando o escribiendo y la app contesta con lo registrado en este campo.
+   Todo se calcula en el celular con los datos que ya tiene: funciona sin señal (el dictado puede necesitar señal según el celular). */
+const CQ_EJ = ["¿Cuántos terneros murieron este mes?","¿Cuál es el stock inicial?","¿Cuántas cabezas hay hoy?","¿Cuándo se movieron las vacas?","¿Cuándo es la próxima vacunación?","¿Cuántos partos hubo esta semana?","¿Dónde están los lotes?","¿Qué pedidos hay pendientes?","¿Cuántas cabezas se vendieron este año?","¿Qué novedades hubo esta semana?"];
+const fDia = s => { if(!s) return ""; const y=Number(s.slice(0,4)), m=Number(s.slice(5,7)), d=Number(s.slice(8,10)); return `${d} de ${MESES_L[m-1]}${y!==new Date().getFullYear()?" de "+y:""}`; };
+const fHace = s => { const n=diasDesde(s); return n==null?"":n===0?"hoy":n===1?"ayer":`hace ${n} días`; };
+const plural = (n,s,p) => `${f0(n)} ${n===1?s:(p||s+"s")}`;
+const cqLista = (pares,max=6) => pares.filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,max).map(([k,v])=>`${k} ${f0(v)}`).join(", ");
+const cqCuenta = (arr,fn) => { const m={}; arr.forEach(e=>{ const k=fn(e); if(k) m[k]=(m[k]||0)+(e.tipo==="muerte"?(num(e.cabezas)||1):1); }); return Object.entries(m); };
+
+/* período: hoy, ayer, esta semana, este mes, noviembre, últimos 30 días, del 1/11 al 15/11, desde el 1 de noviembre, este año, esta campaña… */
+function cqPeriodo(t){
+  const d=new Date(), Y=d.getFullYear(), M=d.getMonth(), hoy=ymd(d);
+  const R=(desde,hasta,label,punto)=>({desde,hasta,label,punto:!!punto});
+  const mesRe="("+MESES_L.join("|")+")";
+  // fechas escritas: 3/12, 03/12/26, "1 de noviembre", "primero de diciembre de 2025"
+  const fechas=[];
+  for(const x of t.matchAll(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/g)){ let y=x[3]?Number(x[3]):Y; if(y<100) y+=2000; const mm=Number(x[2]); if(mm<1||mm>12) continue; if(!x[3]&&mm-1>M) y--; fechas.push([x.index,`${y}-${pad(mm)}-${pad(x[1])}`]); }
+  for(const x of t.matchAll(new RegExp("\\b(\\d{1,2}|primero|uno)\\s+de\\s+"+mesRe+"(?:\\s+(?:de(?:l)?\\s+)?(20\\d\\d))?","g"))){ const mm=MESES_L.indexOf(x[2]); const y=x[3]?Number(x[3]):(mm>M?Y-1:Y); fechas.push([x.index,`${y}-${pad(mm+1)}-${pad(/\d/.test(x[1])?x[1]:1)}`]); }
+  fechas.sort((a,b)=>a[0]-b[0]);
+  if(fechas.length>=2){ const [a,b]=[fechas[0][1],fechas[1][1]].sort(); return R(a,b,`del ${fDia(a)} al ${fDia(b)}`); }
+  if(fechas.length===1){ const [i,f]=fechas[0], antes=t.slice(Math.max(0,i-12),i);
+    if(/desde|a partir/.test(antes)) return R(f,hoy,`desde el ${fDia(f)}`);
+    if(/hasta|antes/.test(antes)) return R("",f,`hasta el ${fDia(f)}`);
+    return R(f,f,`el ${fDia(f)}`,true); }
+  let m;
+  if(/\bhoy\b/.test(t)) return R(hoy,hoy,"hoy");
+  if(/\banteayer\b/.test(t)){ const x=desdeDias(2); return R(x,x,"anteayer"); }
+  if(/\bayer\b/.test(t)){ const x=desdeDias(1); return R(x,x,"ayer"); }
+  if((m=t.match(new RegExp("ultim[oa]s?\\s+"+NPAT+"\\s+(dias|semanas|meses|anos)")))){ const n=vozNum(m[1])||1, u=m[2], dd=u==="dias"?n:u==="semanas"?n*7:u==="meses"?n*30:n*365; return R(desdeDias(dd-1),hoy,`en los últimos ${n} ${u==="anos"?"años":u==="dias"?"días":u}`); }
+  if(/semana pasada/.test(t)){ const x=new Date(d); x.setDate(x.getDate()-((x.getDay()+6)%7)-7); const z=new Date(x); z.setDate(z.getDate()+6); return R(ymd(x),ymd(z),"la semana pasada"); }
+  if(/esta semana/.test(t)){ const x=new Date(d); x.setDate(x.getDate()-((x.getDay()+6)%7)); return R(ymd(x),hoy,"esta semana"); }
+  if(/ultima semana|en la semana|en una semana/.test(t)) return R(desdeDias(6),hoy,"en la última semana");
+  if(/mes pasado/.test(t)) return R(ymd(new Date(Y,M-1,1)),ymd(new Date(Y,M,0)),"el mes pasado");
+  if(/este mes|en el mes|ultimo mes/.test(t)) return /ultimo mes/.test(t)?R(desdeDias(29),hoy,"en el último mes"):R(`${Y}-${pad(M+1)}-01`,hoy,"este mes");
+  if(/ano pasado/.test(t)) return R(`${Y-1}-01-01`,`${Y-1}-12-31`,"el año pasado");
+  if(/este ano|en el ano|ultimo ano/.test(t)) return /ultimo ano/.test(t)?R(desdeDias(364),hoy,"en el último año"):R(`${Y}-01-01`,hoy,"este año");
+  if((m=t.match(/campana\s+(20\d\d)/))){ const c=Number(m[1]); return R(`${c}-07-01`,`${c+1}-06-30`,`en la campaña ${c}/${String(c+1).slice(2)}`); }
+  if(/campana pasada/.test(t)){ const c=(M>=6?Y:Y-1)-1; return R(`${c}-07-01`,`${c+1}-06-30`,`en la campaña ${c}/${String(c+1).slice(2)}`); }
+  if(/esta campana|la campana|en campana/.test(t)){ const c=M>=6?Y:Y-1; return R(`${c}-07-01`,hoy,`en la campaña ${c}/${String(c+1).slice(2)}`); }
+  const ms=[]; for(const x of t.matchAll(new RegExp("\\b"+mesRe+"\\b","g"))) ms.push(MESES_L.indexOf(x[1]));
+  const ya=t.match(/\b(20\d\d)\b/);
+  if(ms.length){ const a=Math.min(...ms), b=Math.max(...ms), y=ya?Number(ya[1]):(a>M?Y-1:Y); return R(`${y}-${pad(a+1)}-01`,ymd(new Date(y,b+1,0)),ms.length>1&&a!==b?`de ${MESES_L[a]} a ${MESES_L[b]}${y!==Y?" de "+y:""}`:`en ${MESES_L[a]}${y!==Y?" de "+y:""}`); }
+  if(ya) return R(`${ya[1]}-01-01`,`${ya[1]}-12-31`,`en ${ya[1]}`);
+  return null;
+}
+const enPer = (e,P) => { if(!P) return true; const f=(e.fecha||"").slice(0,10); return (!P.desde||f>=P.desde)&&(!P.hasta||f<=P.hasta); };
+const perTxt = P => P ? P.label : "en todo lo registrado";
+function cqSujeto(t){
+  if(/\bterner|\bguachit|\btorito|\bbecerr/.test(t)) return "ternero";
+  if(/\bvaquill/.test(t)) return "vaquillona";
+  if(/\btoro/.test(t)) return "toro";
+  if(/\bvaca|\bvientre/.test(t)) return "vaca";
+  return null;
+}
+const SUJ_TXT = {ternero:["ternero","terneros"],vaquillona:["vaquillona","vaquillonas"],toro:["toro","toros"],vaca:["vaca","vacas"]};
+/* lotes nombrados en la pregunta (todos los que aparecen) */
+function cqLotes(t){
+  const L=lotesE(), sin=s=>norm(s).replace(/[^a-z0-9]/g,""), tt=sin(t);
+  let hit=L.filter(l=>{ const k=norm(l.nombre); return k.length>=3 && new RegExp("(^|[^a-z0-9])"+k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"([^a-z0-9]|$)").test(t); });
+  if(!hit.length){ for(const x of t.matchAll(/\blote\s+(?:de\s+(?:las?|los)\s+|(?:las?|los|el)\s+)?([a-z0-9.\-]+)/g)){ const v=sin(x[1]); const l=L.find(l=>sin(l.nombre)===v)||L.find(l=>v.length>=3&&sin(l.nombre).startsWith(v)); if(l) hit.push(l); } }
+  if(!hit.length){ const l=L.find(l=>{ const k=sin(l.nombre); return k.length>=4&&tt.includes(k); }); if(l) hit.push(l); }
+  return hit.filter((l,i)=>!hit.some((o,j)=>j!==i&&norm(o.nombre).length>norm(l.nombre).length&&norm(o.nombre).includes(norm(l.nombre))));
+}
+/* lotes de una categoría ("las vacas") cuando no hay un lote con ese nombre */
+function lotesDeCat(suj){
+  if(!suj) return [];
+  return lotesE().filter(l=>{ if(norm(l.nombre).includes(suj==="ternero"?"tern":suj==="vaquillona"?"vaq":suj)) return true;
+    const vq=sumCats(l,c=>norm(c.nombre).includes("vaquill")), vc=sumCats(l,c=>norm(c.nombre).startsWith("vaca")), tn=ternLote(l), tr=sumCats(l,c=>norm(c.nombre).startsWith("toro"));
+    const mx=Math.max(vq,vc,tn,tr); if(!mx) return false;
+    return (suj==="vaca"&&vc===mx)||(suj==="vaquillona"&&vq===mx)||(suj==="ternero"&&tn===mx)||(suj==="toro"&&tr===mx); });
+}
+const enLotes = (e,Ls) => !Ls||!Ls.length||Ls.some(l=>matchLote(e,l));
+const enPot = (e,p) => !p||norm(e.potrero)===norm(p);
+const nomLotes = Ls => Ls.map(l=>l.nombre).join(", ");
+
+function consultar(q){
+  const t=" "+norm(q).replace(/[,;:!?¿¡"]/g," ").replace(/\s+/g," ")+" ";
+  const P=cqPeriodo(t), suj=cqSujeto(t), hayLote=/\blotes?\b/.test(t);
+  const Ls=hayLote?cqLotes(t):[], pot=/potrero|cuadro|corral/.test(t)?vozPotrero(t):null;
+  const id=vozId(t,"caravana|vaca|vaquillona|vaquilla|animal|ternero|ternera|toro|numero|madre|la");
+  const ev=eventos(), filtro=e=>enPer(e,P)&&enLotes(e,Ls)&&enPot(e,pot);
+  const dondeTxt=(Ls.length?` en ${Ls.length>1?"los lotes":"el lote"} ${nomLotes(Ls)}`:"")+(pot?` en el potrero ${pot}`:"");
+  const R=(txt,lista)=>({txt,ids:(lista||[]).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).slice(0,30).map(e=>e.id),n:(lista||[]).length});
+  if(!t.trim()) return R("Preguntame algo, por ejemplo: ¿cuántos terneros murieron este mes?");
+  if(!ev.length && !lotesE().length) return R("Todavía no hay nada registrado en este campo, así que no tengo con qué contestar.");
+
+  /* ---- pedidos ---- */
+  if(/pedido|que (hace|hacen) falta|que falta (comprar|traer|llevar)|que hay que (comprar|traer|llevar)/.test(t)){
+    const p=ev.filter(e=>e.tipo==="pedido"&&enPer(e,P)), pend=p.filter(e=>e.resultado!=="hecho");
+    if(!p.length) return R(`No hay pedidos cargados${P?" "+P.label:""}.`);
+    const urg=pend.filter(e=>e.valor==="urgente").length;
+    return R(pend.length?`Hay ${plural(pend.length,"pedido pendiente","pedidos pendientes")}${urg?` (${urg} urgente${urg>1?"s":""})`:""}: ${pend.slice(0,6).map(e=>`${e.categoria||"otro"}${e.obs?" ("+String(e.obs).replace(/^\(voz\) /,"").slice(0,60)+")":""}, del ${fDia(e.fecha)}`).join("; ")}.`:`No hay pedidos pendientes. Ya se hicieron ${plural(p.length,"pedido")}.`, pend.length?pend:p);
+  }
+
+  /* ---- sanidad: lo que viene (plan) o lo que se hizo ---- */
+  const sanRe=/vacun|sanid|desparasit|aftosa|brucel|clostr|cobre|mancha|carbunc|ivermect|levamis|querato|diarrea neonatal|respiratori|tuberculos|raspaje|plan sanitario|tarea|dosis/;
+  if(sanRe.test(t) && !/murio|muri|muert/.test(t)){
+    const pasado=/ultim[oa] vacun|se vacun|vacunamos|vacunaron|vacunaste|cuando fue|hicimos|aplicamos|aplicaron|se hizo|se hicieron|cuant[oa]s? (vacun|dosis|animales)|que se (hizo|vacuno|aplico)|hecho|hechas/.test(t);
+    const E=estab(), plan=(E.plan||[]).filter(x=>!x.borrado);
+    const gen=new Set(["vacuna","vacunacion","vacunar","vacunas","sanidad","sanitario","sanitaria","tarea","tareas","proxima","proximo","dosis","plan","cuando","toca","hacer","falta","vacas","vaquillonas","terneros","toros","rodeo","todas","todos"]);
+    const pal=t.split(" ").filter(w=>w.length>=4&&!gen.has(w)&&!MESES_L.includes(w));
+    const porNombre=x=>pal.some(w=>norm(x.nombre).includes(w.slice(0,6)));
+    let T=plan.filter(porNombre); const espec=T.length>0; if(!espec) T=plan.filter(x=>x.grupo!=="Reproductivo"||/tarea/.test(t));
+    const gr={vaca:"Vacas",vaquillona:"Vaquillonas",ternero:"Terneros",toro:"Toros"}[suj];
+    let aviso="";
+    if(gr){ const T2=T.filter(x=>x.grupo===gr||x.rodeo===gr.toLowerCase()||norm(x.nombre).includes(norm(gr).slice(0,5))); if(T2.length) T=T2; else if(espec&&!pasado) aviso=`Para ${gr.toLowerCase()} no hay esa tarea en el plan. `; }
+    if(pasado){
+      const ids=new Set(T.map(x=>x.id)), s=ev.filter(e=>e.tipo==="sanidad"&&filtro(e)&&(!espec||ids.has(e.tarea)||pal.some(w=>norm(e.detalle||"").includes(w.slice(0,6)))));
+      if(!s.length) return R(`No hay vacunas ni tareas sanitarias registradas${P?" "+P.label:""}${dondeTxt}.`);
+      const tn=e=>{ const x=plan.find(p=>p.id===e.tarea); return x?tareaNom(x):(e.detalle||"tarea"); };
+      const anim=s.reduce((a,e)=>a+(num(e.cantidad)||(e.lista?e.lista.length:0)),0);
+      return R(`${P?perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)+dondeTxt+" se registraron":"Hay registradas"+dondeTxt} ${plural(s.length,"aplicación","aplicaciones")}${anim?` (${f0(anim)} animales)`:""}. La última fue ${tn(s.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0])} el ${fDia(s[0].fecha)}${s[0].lote?" en "+s[0].lote:""}. ${s.slice(1,5).map(e=>`${tn(e)}: ${fDia(e.fecha)}`).join("; ")}`.trim(), s);
+    }
+    if(!T.length) return R(`No encuentro esa tarea en el plan sanitario de ${E.nombre}. Revisá Oficina → Calendario.`);
+    const d=new Date(), Y=d.getFullYear(), M0=d.getMonth()+1, prox=[], atr=[];
+    T.forEach(x=>{ for(let i=0;i<12;i++){ const m=(M0-1+i)%12+1, y=Y+Math.floor((M0-1+i)/12); if(Object.prototype.hasOwnProperty.call(x.meses||{},m)&&!hechoEn(x,y,m)){ prox.push({x,y,m,k:y*100+m}); break; } }
+      for(let m=Math.max(1,M0-3);m<M0;m++) if(Object.prototype.hasOwnProperty.call(x.meses||{},m)&&!hechoEn(x,Y,m)) atr.push({x,m}); });
+    if(!prox.length && !atr.length) return R("No hay nada pendiente en el plan sanitario para los próximos doce meses.");
+    prox.sort((a,b)=>a.k-b.k);
+    const tn=x=>{ const n=tareaNom(x), g=x.grupo; return !g||x.rodeo||norm(n).includes(norm(g).slice(0,5))||g==="Desparasitación"||g==="Diagnóstico"?n:`${n} (${g.toLowerCase()})`; };
+    const dosis=p=>p.x.meses[p.m]?` (${p.x.meses[p.m]} dosis)`:"";
+    const k0=prox.length?prox[0].k:null, primero=prox.filter(p=>p.k===k0), luego=prox.filter(p=>p.k!==k0);
+    const mesNom=p=>p.y===Y&&p.m===M0?`este mes (${MESES_L[p.m-1]})`:`en ${MESES_L[p.m-1]}${p.y!==Y?" de "+p.y:""}`;
+    let txt=primero.length?`La próxima ${espec||sanRe.test(t)&&/vacun/.test(t)?"vacunación":"tarea sanitaria"} es ${mesNom(primero[0])}: ${primero.map(p=>tn(p.x)+dosis(p)).join(", ")}. Todavía no está registrada.`:"";
+    if(luego.length){ const sig=luego[0].k, ls=luego.filter(p=>p.k===sig); txt+=` Después, ${mesNom(ls[0])}: ${ls.map(p=>tn(p.x)+dosis(p)).join(", ")}.`; }
+    if(atr.length) txt+=` Atrasadas sin registrar: ${atr.slice(0,6).map(a=>`${tn(a.x)} (${MESES_L[a.m-1]})`).join(", ")}${atr.length>6?` y ${atr.length-6} más`:""}.`;
+    txt+=" El plan es por mes; la fecha exacta la ponen ustedes.";
+    return R((aviso+txt).trim());
+  }
+
+  /* ---- ubicación y movimientos de potrero ---- */
+  const movRe=/\b(movi\w*|cambi\w* de (potrero|parcela)|rotaci\w*|traslad\w*|pas\w* (?:al|de) potrero|entr\w* al potrero|sal\w* del potrero|se movier\w*|movimientos? de (las|los)?\s*\w+|cuando (las|los)? ?\w* ?(entraron|salieron|pasaron|cambiaron))/;
+  const ubiRe=/\bdonde (esta|estan|anda|andan|quedo|quedaron)\b|en que potrero|ubicaci\w*|que (hay|lotes hay|lote hay|animales hay|esta|tiene) en el potrero|quien esta en el potrero|que esta en el potrero/;
+  const entQ=/(entraron|pusieron|largaron|sacaron|salieron|metieron) (los )?toros|toros (entraron|salieron)/.test(t)&&!/potrero/.test(t);
+  if((movRe.test(t)||ubiRe.test(t))&&!entQ){
+    let L=Ls.length?Ls:cqLotes(t); if(!L.length&&suj) L=lotesDeCat(suj);
+    if(pot && /que (hay|lotes|lote|animales|esta|tiene)|quien esta/.test(t)){
+      const aca=lotesE().filter(l=>norm(ubicLote(l).potrero||"")===norm(pot));
+      if(!aca.length) return R(`Hoy no hay ningún lote en el potrero ${pot}.`);
+      const cab=aca.reduce((a,l)=>{ const x=stockLote(l); return a+(x?x.actual:cabLote(l)); },0), ha=potHa(pot);
+      return R(`En el potrero ${pot} hoy ${aca.length>1?"están los lotes":"está el lote"} ${nomLotes(aca)}: ${plural(cab,"cabeza")}${ha?`, ${f1(ha)} ha, ${f1(cab/ha)} cabezas por hectárea`:""}. ${aca.map(l=>{ const u=ubicLote(l); return u.desde?`${l.nombre} entró el ${fDia(u.desde)}`:""; }).filter(Boolean).join("; ")}`.trim());
+    }
+    if(!L.length) L=lotesE();
+    if(!L.length) return R("No hay lotes cargados. Se cargan en Oficina → Lotes.");
+    if(ubiRe.test(t)&&!movRe.test(t)){
+      return R(L.slice(0,12).map(l=>{ const u=ubicLote(l); return u.potrero?`${l.nombre}: potrero ${u.potrero}${u.parcela?", parcela "+u.parcela:""}${u.desde?`, desde el ${fDia(u.desde)} (${fHace(u.desde)})`:""}`:u.salio?`${l.nombre}: salió del potrero ${u.de||""} el ${fDia(u.salio)} y no tiene entrada nueva`:`${l.nombre}: sin potrero cargado`; }).join(". ")+".");
+    }
+    const mv=ev.filter(e=>enPer(e,P)&&((e.tipo==="lote"&&["ingreso","parcela"].includes(e.movimiento))||(e.tipo==="lote"&&e.movimiento==="egreso"&&!e.auto)||(e.tipo==="hacienda"&&e.mov==="lote"))&&L.some(l=>matchLote(e,l)||(e.tipo==="hacienda"&&(e.loteDestId===l.id||norm(e.loteDest||"")===norm(l.nombre)))));
+    if(!mv.length) return R(`No hay movimientos de potrero registrados${P?" "+P.label:""} para ${L.length===lotesE().length?"ningún lote":nomLotes(L)}.`);
+    const desc=e=>e.tipo==="hacienda"?`pasaron ${e.cabezas||""} cabezas del lote ${e.lote} al lote ${e.loteDest||""}`:e.movimiento==="ingreso"?`entró al potrero ${e.potrero}${e.desdePotrero?" (venía del "+e.desdePotrero+")":""}`:e.movimiento==="parcela"?`cambió a la parcela ${e.parcela}${e.parcelaAnt?" (venía de la "+e.parcelaAnt+")":""} del potrero ${e.potrero||""}`:`salió del potrero ${e.potrero}`;
+    const porL=L.map(l=>[l,mv.filter(e=>matchLote(e,l)||(e.tipo==="hacienda"&&(e.loteDestId===l.id||norm(e.loteDest||"")===norm(l.nombre)))).sort((a,b)=>b.fecha.localeCompare(a.fecha))]).filter(x=>x[1].length).slice(0,6);
+    return R(porL.map(([l,a])=>`${l.nombre}: el último movimiento fue el ${fDia(a[0].fecha)} (${fHace(a[0].fecha)}), ${desc(a[0])}.${a.length>1?" Antes: "+a.slice(1,4).map(e=>`${fDia(e.fecha)}, ${desc(e)}`).join("; ")+".":""}`).join(" "), mv);
+  }
+
+  /* ---- stock ---- */
+  const stkRe=/\bstock\b|existencia|\bhacienda (hay|tengo|tenemos)|cuant\w+ (cabezas|animales|vacas|terneros|terneras|vaquillonas|toros|vientres|hacienda)\s+(hay|tengo|tenemos|quedan|tiene|son|habia|teniamos|tenia)|(cabezas|animales) (hay|tengo|tenemos|habia)|total de (cabezas|animales)|cuanta hacienda|carga animal|cuantos equivalentes|\bev\b/;
+  if(stkRe.test(t) && !/murie|muri|muert|vend|compr|nacier|pari/.test(t)){
+    const inicial=/inicial|al (principio|comienzo|inicio)|arranc|de arranque|empez|habia|teniamos|tenia/.test(t);
+    let corte=null; if(P){ corte=inicial&&!P.punto?addD(P.desde||todayStr(),-1):P.hasta; }
+    const E=estab(), k=stockCalc(E,corte&&corte<todayStr()?corte:null);
+    const catOk=r=>{ if(!suj) return true; const n=norm(r.c.nombre); return suj==="vaca"?(n.startsWith("vaca")||(/vientre/.test(t)&&r.c.vientre)):suj==="vaquillona"?n.includes("vaquill"):suj==="ternero"?n.includes("terner"):n.startsWith("toro"); };
+    if(!k.L.length) return R("No hay lotes cargados, así que no tengo el stock. Se cargan en Oficina → Lotes con sus cabezas.");
+    if(Ls.length){ const fl=k.lotes.filter(x=>Ls.some(l=>l.id===x.l.id));
+      return R(fl.map(x=>{ const cats=catsE(E).map(c=>[c.nombre.toLowerCase(),x.cat[c.id]||0]); return `${x.l.nombre}: ${inicial?`conteo inicial ${plural(x.conteo,"cabeza")}${x.l.stockTs?" (contado el "+fDia(x.l.stockTs)+")":""}, hoy`:"hoy"} ${plural(x.actual,"cabeza")}${x.mas||x.menos?` (${[x.mas?"+"+f0(x.mas):"",x.menos?"−"+f0(x.menos):""].filter(Boolean).join(", ")} desde el conteo)`:""}. ${cqLista(cats)}`; }).join(". ")+"."); }
+    const F=k.filas.filter(catOk);
+    const S0=a=>a.reduce((s,r)=>s+r.conteo,0), SA=a=>a.reduce((s,r)=>s+r.actual,0), Sx=(a,c)=>a.reduce((s,r)=>s+r[c],0);
+    const nomSuj=suj?SUJ_TXT[suj][1]:"cabezas", fechas=k.L.map(l=>l.stockTs).filter(Boolean).sort();
+    const rango=fechas.length?(fechas[0].slice(0,10)===fechas[fechas.length-1].slice(0,10)?`contado el ${fDia(fechas[0])}`:`contado entre el ${fDia(fechas[0])} y el ${fDia(fechas[fechas.length-1])}`):"los lotes no tienen fecha de conteo";
+    const mov=`${Sx(F,"nac")?" +"+f0(Sx(F,"nac"))+" nacimientos,":""}${Sx(F,"ent")?" +"+f0(Sx(F,"ent"))+" entradas,":""}${Sx(F,"mue")?" −"+f0(Sx(F,"mue"))+" muertes,":""}${Sx(F,"sal")?" −"+f0(Sx(F,"sal"))+" salidas,":""}`.replace(/,$/,"");
+    const det=cqLista(F.map(r=>[r.c.nombre.toLowerCase(),inicial&&!corte?r.conteo:r.actual]),8);
+    if(inicial && !corte) return R(`Stock inicial (conteo de los lotes): ${f0(S0(F))} ${nomSuj}, ${rango}. ${det?"Por categoría: "+det+".":""} Hoy hay ${f0(SA(F))}${mov?":"+mov:""}.`);
+    const tard=corte?k.L.filter(l=>l.stockTs&&l.stockTs.slice(0,10)>corte).map(l=>l.nombre):[];
+    const cuando=corte?`Al ${fDia(corte)} había`:"Hoy hay";
+    return R(`${cuando} ${f0(SA(F))} ${nomSuj}${suj?"":`, ${f0(k.vientres)} vientres y ${f1(k.ev)} EV`}. ${det?"Por categoría: "+det+".":""} Conteo inicial: ${f0(S0(F))}${mov?";"+mov:""}.${tard.length?` Ojo: ${tard.join(", ")} se contaron después de esa fecha, así que se toma su conteo.`:""}`);
+  }
+
+  /* ---- muertes ---- */
+  if(/muri|muert|mortandad|\bbajas?\b|perdimos|se nos fue|se fueron|fallec/.test(t)){
+    const base=ev.filter(filtro);
+    const mu=base.filter(e=>e.tipo==="muerte"&&(!suj||e.categoria===suj)&&(!id||normId(e.animal)===id||String(e.animal||"").toUpperCase().endsWith(id)));
+    const pm=(!suj||suj==="ternero")&&!id?base.filter(e=>e.tipo==="parto"&&e.estado==="muerto"):[];
+    const tot=nCab(mu)+pm.length, quien=suj?SUJ_TXT[suj]:["animal","animales"];
+    if(!tot) return R(`No hay muertes de ${quien[1]} registradas${P?" "+P.label:""}${dondeTxt}.`);
+    let txt=`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)}${dondeTxt} ${tot===1?"murió":"murieron"} ${plural(tot,quien[0],quien[1])}`;
+    if(pm.length) txt+=`: ${f0(pm.length)} al nacer (partos muertos) y ${f0(nCab(mu.filter(e=>e.categoria==="ternero")))} después`+(suj?"":`${nCab(mu.filter(e=>e.categoria!=="ternero"))?", más "+cqLista(cqCuenta(mu.filter(e=>e.categoria!=="ternero"),e=>SUJ_TXT[e.categoria]?SUJ_TXT[e.categoria][1]:(e.categoria||"sin categoría"))):""}`);
+    else if(!suj) txt+=`: ${cqLista(cqCuenta(mu,e=>SUJ_TXT[e.categoria]?SUJ_TXT[e.categoria][1]:(e.categoria||"sin categoría")))}`;
+    txt+=".";
+    const causas=cqLista(cqCuenta([...mu,...pm.map(e=>({...e,tipo:"x"}))],e=>e.causa||null)); if(causas) txt+=` Causas: ${causas}.`;
+    if((!suj||suj==="ternero")&&P){ const vivos=base.filter(e=>e.tipo==="parto"&&e.estado!=="muerto").length, nac=vivos+pm.length; if(nac) txt+=` En el mismo período nacieron ${f0(nac)} (${f1(pct(pm.length,nac))}% muertos al nacer).`; }
+    const ult=[...mu,...pm].sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]; txt+=` La última fue el ${fDia(ult.fecha)}${ult.potrero?" en el potrero "+ult.potrero:""}.`;
+    return R(txt,[...mu,...pm]);
+  }
+
+  /* ---- partos ---- */
+  if(/\bpari|\bparto|\bnacier|\bnaci[oó]|\bnacimiento|paricion|cuantos terneros|cuantas terneras|parida/.test(t)){
+    const p=ev.filter(e=>e.tipo==="parto"&&filtro(e)&&(!id||normId(e.madre)===id||String(e.madre||"").toUpperCase().endsWith(id)));
+    if(id&&!p.length) return R(`No hay partos registrados de la madre ${id}${P?" "+P.label:""}.`);
+    if(!p.length) return R(`No hay partos registrados${P?" "+P.label:""}${dondeTxt}.`);
+    const mu=p.filter(e=>e.estado==="muerto").length, M=p.filter(e=>e.sexo==="M").length, H=p.filter(e=>e.sexo==="H").length, dif=p.filter(e=>Number(e.dificultad)>=3).length;
+    const pn=p.map(e=>num(e.peso)).filter(x=>x!=null);
+    let txt=id?`La vaca ${id} tiene ${plural(p.length,"parto")} registrado${p.length>1?"s":""}: ${p.slice(0,4).map(e=>`${fDia(e.fecha)}, ${e.sexo==="M"?"macho":e.sexo==="H"?"hembra":"sexo sin dato"} ${e.estado||""}`).join("; ")}.`
+      :`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)}${dondeTxt} hubo ${plural(p.length,"parto")}: ${f0(M)} machos y ${f0(H)} hembras${mu?`, ${mu===1?"1 nació muerto":f0(mu)+" nacieron muertos"} (${f1(pct(mu,p.length))}%)`:", todos vivos"}.${dif?` ${f0(dif)} con ayuda fuerte o veterinario.`:""}${pn.length?` Peso al nacer promedio ${f1(avg(pn))} kg.`:""}`;
+    if(Ls.length===1&&!id){ const v=vientresLote(Ls[0]); if(v) txt+=` Van ${f1(pct(p.length,v))}% de parición sobre ${f0(v)} vientres.`; }
+    if(!id) txt+=` El último fue el ${fDia(p.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0].fecha)}.`;
+    return R(txt,p);
+  }
+
+  /* ---- entradas y salidas de hacienda ---- */
+  const hacRe=[["venta",/\bvend|\bventa/],["compra",/\bcompr/],["refugo",/refugo/],["consumo",/consumo|carne(amos|aron|ado)/],["cesion",/cesion/],["traslado",/traslad\w* (a|de) otro campo|otro campo/],["salidas",/\bsalid\w*|\bsalieron|\begres/],["entradas",/\bentrad\w*|\bentraron|\bingres/]].filter(([,re])=>re.test(t));
+  if(hacRe.length && !entQ){
+    const k=hacRe[0][0], sel=k==="venta"?["venta"]:k==="compra"?["compra"]:k==="refugo"?["refugo"]:k==="consumo"?["consumo"]:k==="cesion"?["cesEnt","cesSal"]:k==="traslado"?["trasEnt","trasSal"]:k==="salidas"?SALIDAS:ENTRADAS;
+    const h=ev.filter(e=>e.tipo==="hacienda"&&sel.includes(e.mov)&&filtro(e)&&(!suj||norm(e.categoria||"").includes(suj==="ternero"?"tern":suj==="vaquillona"?"vaquill":suj)));
+    const nomK={venta:"ventas",compra:"compras",refugo:"refugos",consumo:"consumos",cesion:"cesiones",traslado:"traslados",salidas:"salidas",entradas:"entradas"}[k];
+    if(!h.length) return R(`No hay ${nomK} de hacienda registradas${P?" "+P.label:""}${dondeTxt}.`);
+    const cab=h.reduce((a,e)=>a+(num(e.cabezas)||0),0), kg=h.reduce((a,e)=>a+(num(e.kgTot)||num(e.kg)||0),0);
+    const porMov=cqLista(cqCuenta(h.map(e=>({...e,tipo:"x"})),e=>(MOVS.find(m=>m[0]===e.mov)||[,e.mov])[1].toLowerCase()).map(([m])=>[m,h.filter(e=>(MOVS.find(x=>x[0]===e.mov)||[,e.mov])[1].toLowerCase()===m).reduce((a,e)=>a+(num(e.cabezas)||0),0)]));
+    return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)} hubo ${plural(h.length,"movimiento")} de ${nomK}: ${plural(cab,"cabeza")}${kg?`, ${f0(kg)} kg (${f0(kg/(cab||1))} kg promedio)`:""}. ${sel.length>1?"Detalle: "+porMov+". ":""}Último: ${fDia(h.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0].fecha)}, ${detEv(h[0])}.`, h);
+  }
+
+  /* ---- manga: tacto, inseminación, destete, pesadas, condición corporal, toros, entore ---- */
+  if(/tact|prenez|prenad|vacias\b/.test(t)){
+    const x=ev.filter(e=>e.tipo==="tacto"&&filtro(e)&&(!id||normId(e.animal)===id||String(e.animal||"").toUpperCase().endsWith(id)));
+    if(!x.length) return R(`No hay tactos registrados${P?" "+P.label:""}${dondeTxt}.`);
+    const c=r=>x.filter(e=>e.resultado===r).length, pr=x.length-c("vacia");
+    return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)}${dondeTxt} se tactaron ${plural(x.length,"vientre")}: ${f1(pct(pr,x.length))}% de preñez. Cabeza ${f0(c("cabeza"))}, cuerpo ${f0(c("cuerpo"))}, cola ${f0(c("cola"))} y vacías ${f0(c("vacia"))}. Último tacto el ${fDia(x.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0].fecha)}.`, x);
+  }
+  if(/insemin|\biatf\b|\bia\b|pajuela/.test(t)){
+    const x=ev.filter(e=>e.tipo==="ia"&&filtro(e));
+    if(!x.length) return R(`No hay inseminaciones registradas${P?" "+P.label:""}${dondeTxt}.`);
+    return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)} se inseminaron ${plural(x.length,"vientre")}. Por servicio: ${cqLista(cqCuenta(x,e=>iaServ(e.servicio)))}. Por toro: ${cqLista(cqCuenta(x,e=>e.pajuela||"sin toro"))}.`, x);
+  }
+  if(/destet|pesad|cuanto pes|peso/.test(t)){
+    const tp=/destet/.test(t)?"destete":"pesada", x=ev.filter(e=>e.tipo===tp&&filtro(e)), w=x.map(e=>num(e.peso)).filter(v=>v!=null);
+    if(!x.length) return R(`No hay ${tp==="destete"?"destetes":"pesadas"} registrados${P?" "+P.label:""}${dondeTxt}.`);
+    return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)} hay ${plural(x.length,tp==="destete"?"animal destetado":"animal pesado",tp==="destete"?"animales destetados":"animales pesados")}${w.length?`, peso promedio ${f0(avg(w))} kg (de ${f0(Math.min(...w))} a ${f0(Math.max(...w))})`:""}. Último el ${fDia(x.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0].fecha)}.`, x);
+  }
+  if(/condicion|\bcc\b/.test(t)){
+    const x=ev.filter(e=>e.tipo==="cc"&&filtro(e)), w=x.map(e=>num(e.valor)).filter(v=>v!=null);
+    if(!x.length) return R(`No hay condición corporal registrada${P?" "+P.label:""}${dondeTxt}.`);
+    return R(`Condición corporal ${perTxt(P)}: ${plural(x.length,"animal")}, promedio ${f1(avg(w))}; ${f0(w.filter(v=>v<2.5).length)} por debajo de 2,5.`, x);
+  }
+  if(/entore|servicio|(entraron|pusieron|largaron|sacaron|salieron) (los )?toros|toros (entraron|salieron)/.test(t)){
+    const x=ev.filter(e=>e.tipo==="entore"&&filtro(e)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+    if(!x.length) return R(`No hay registros de entore${P?" "+P.label:""}${dondeTxt}.`);
+    return R(x.slice(0,5).map(e=>`${e.lote||"Sin lote"}: ${e.movimiento==="fin"?"salieron los toros":"entraron los toros"} el ${fDia(e.fecha)}${num(e.toros)?`, ${f0(num(e.toros))} toros`:""}${num(e.vientres)?` con ${f0(num(e.vientres))} vientres`:""}`).join(". ")+".", x);
+  }
+  if(/\btoros?\b.*(revis|apto|raspaje|circunferencia)|(revis|aptos?)\b.*\btoros?/.test(t)){
+    const x=ev.filter(e=>e.tipo==="toro"&&filtro(e));
+    if(!x.length) return R(`No hay revisaciones de toros${P?" "+P.label:""}.`);
+    return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)} se revisaron ${plural(x.length,"toro")}: ${f0(x.filter(e=>e.resultado==="apto").length)} aptos y ${f0(x.filter(e=>e.resultado==="no apto").length)} no aptos.`, x);
+  }
+
+  /* ---- novedades, recorridas, aguadas, molino ---- */
+  if(/novedad|recorri|aguada|alambrad|molino|bebida|bebedero|pastura|remanente|que paso|que hubo|problema/.test(t)){
+    const inst=/molino|bebida|bebedero/.test(t);
+    let x=ev.filter(e=>filtro(e)&&(inst?e.tipo==="instal":(e.tipo==="novedad"||(e.tipo==="lote"&&!e.auto&&(/recorri|pastura|remanente/.test(t)||e.categoria||String(e.obs||"").trim())))));
+    const tema=VOZ_NOVED.find(([,re])=>re.test(t)); if(tema&&!inst) x=x.filter(e=>e.categoria===tema[0]||re0(tema[1],e));
+    const P2=P||{desde:desdeDias(6),hasta:todayStr(),label:"en la última semana"}; if(!P) x=x.filter(e=>enPer(e,P2));
+    if(!x.length) return R(`No hay ${inst?"controles de bebidas o molino":"novedades"} registrados ${P2.label}${dondeTxt}.`);
+    const tipos=cqLista(cqCuenta(x,e=>e.categoria||(e.tipo==="instal"?e.resultado:"recorrida")));
+    return R(`${P2.label.charAt(0).toUpperCase()+P2.label.slice(1)} hay ${plural(x.length,"registro")}${tipos?` (${tipos})`:""}. ${x.sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,4).map(e=>`${fDia(e.fecha)}: ${detEv(e).replace(/\(voz\) /g,"").replace(/ · /g,", ").slice(0,110)}`).join(". ")}.`, x);
+  }
+
+  /* ---- recuentos ---- */
+  if(/recuento|conteo|se cont|contaron|contamos/.test(t)){
+    const x=recuentosTodos().filter(e=>enPer(e,P)&&enLotes(e,Ls));
+    if(!x.length) return R(`No hay recuentos de hacienda registrados${P?" "+P.label:""}.`);
+    return R(`${plural(x.length,"recuento")} ${perTxt(P)}. ${x.sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).slice(0,5).map(e=>`${e.lote}: ${f0(num(e.cabezas)||0)} cabezas el ${fDia(e.fecha)}`).join("; ")}.`, x.filter(e=>e.id&&S.R[e.id]));
+  }
+
+  /* ---- lotes ---- */
+  if(/\blotes\b|que lote|cuantos lotes/.test(t)){
+    const L=lotesE(); if(!L.length) return R("No hay lotes cargados.");
+    return R(`Hay ${plural(L.length,"lote")}. ${L.slice(0,12).map(l=>{ const x=stockLote(l), u=ubicLote(l); return `${l.nombre}: ${plural(x?x.actual:cabLote(l),"cabeza")}${u.potrero?", potrero "+u.potrero:""}`; }).join("; ")}.`);
+  }
+
+  /* ---- un animal por caravana ---- */
+  if(id){
+    const x=ev.filter(e=>[e.animal,e.madre,e.ternero].some(v=>v&&(normId(v)===id||String(v).toUpperCase()===id||(id.length>=4&&soloDig(v).endsWith(id)))));
+    if(!x.length) return R(`No encuentro registros de la caravana ${id}.`);
+    return R(`Caravana ${id}: ${plural(x.length,"registro")}. ${x.sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,6).map(e=>`${TIPOS[e.tipo]?.n||e.tipo} el ${fDia(e.fecha)}: ${detEv(e).replace(/ · /g,", ")}`).join(". ")}.`, x);
+  }
+
+  /* ---- búsqueda libre ---- */
+  const nada=new Set(["cuanto","cuantos","cuantas","cuando","donde","tengo","tenemos","hubo","hay","que","como","cual","cuales","esta","estan","para","desde","hasta","entre","este","esta","ultimo","ultima","registro","registros","campo"]);
+  const pal=t.split(" ").filter(w=>w.length>=4&&!nada.has(w)&&!MESES_L.includes(w));
+  const x=pal.length?ev.filter(e=>enPer(e,P)&&pal.every(w=>norm(JSON.stringify(e)).includes(w))):[];
+  if(x.length) return R(`No tengo una respuesta armada para eso, pero encontré ${plural(x.length,"registro")} ${perTxt(P)} que dicen "${pal.join(" ")}". El último es del ${fDia(x.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0].fecha)}: ${TIPOS[x[0].tipo]?.n||x[0].tipo}, ${detEv(x[0]).replace(/ · /g,", ")}.`, x);
+  return R("No entendí la pregunta o no hay datos de eso. Puedo contestar sobre muertes, partos, stock, movimientos de potrero, vacunaciones, pedidos, ventas y compras, tacto, destete, novedades, lotes o una caravana. Por ejemplo: ¿cuántos terneros murieron en noviembre?");
+}
+const re0 = (re,e) => re.test(norm(e.obs||""));
+
+/* ---- pantalla ---- */
+function renderConsultas(){
+  if(!hojaAbierta("consultas","consultas")) return banners()+renderLock("consultas","consultas");
+  const ch=S.chat||[];
+  return `${banners()}<h1>Consultas</h1>
+  <div class="grid" style="margin-bottom:10px">${vozBoton("consulta")}</div>
+  <div style="display:flex;gap:8px;margin-bottom:14px"><input type="search" id="cq" placeholder="O escribí la pregunta…" enterkeyhint="search" autocomplete="off"><button class="btn solid" data-cq="1">Preguntar</button></div>
+  ${ch.length?ch.map((c,i)=>`<div class="card"><p class="small muted" style="margin:0 0 6px">🗣 ${esc(c.q)}</p><p style="margin:0;font-size:17px;line-height:1.45">${esc(c.txt)}</p>
+    ${c.n?`<details style="margin-top:8px"><summary class="small">Ver registros (${c.n}${c.n>c.ids.length?`, los últimos ${c.ids.length}`:""})</summary><div class="list">${c.ids.map(id=>S.R[id]).filter(Boolean).map(rowEv).join("")}</div></details>`:""}
+    <div class="chips" style="margin-top:8px">${"speechSynthesis" in window?`<button class="chip" data-cqoir="${i}">🔊 Escuchar</button>`:""}<button class="chip" data-cqcop="${i}">Copiar</button></div></div>`).join("")
+    :`<div class="card"><h3 style="margin-top:0">Preguntá lo que quieras de lo registrado</h3><p class="small muted" style="margin-top:0">Muertes, partos, stock, movimientos de potrero, vacunaciones, pedidos, ventas, tacto, destete, novedades o una caravana. Tocá un ejemplo:</p>
+    <div class="chips">${CQ_EJ.map(x=>`<button class="chip" data-cqej="${esc(x)}">${esc(x)}</button>`).join("")}</div></div>`}
+  ${ch.length?`<div class="chips"><button class="chip" data-cqborrar="1">Borrar consultas</button><button class="chip" data-cqver="1">Ver ejemplos</button></div>`:""}`;
+}
+function cqPreguntar(q, porVoz){
+  q=String(q||"").trim(); if(!q) return toast("Escribí o decí la pregunta");
+  let a; try{ a=consultar(q); }catch(err){ console.error(err); a={txt:"Hubo un problema al buscar la respuesta. Probá preguntarlo de otra forma.",ids:[],n:0}; }
+  S.chat=[{q,...a},...(S.chat||[])].slice(0,20);
+  const el=$("#cq"); if(el){ el.value=""; el.blur(); }
+  render(); window.scrollTo(0,0);
+  if(porVoz) cqHablar(a.txt);
+}
+function cqHablar(txt){
+  if(!("speechSynthesis" in window)) return;
+  try{ speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(String(txt).replace(/·/g,",").replace(/\bEV\b/g,"equivalentes vaca").replace(/(\d),(\d)/g,"$1 coma $2").replace(/−/g,"menos ").replace(/\+(\d)/g,"más $1"));
+    const vs=speechSynthesis.getVoices(), v=vs.find(x=>/^es[-_]AR/i.test(x.lang))||vs.find(x=>/^es[-_](419|MX|US|UY)/i.test(x.lang))||vs.find(x=>/^es/i.test(x.lang));
+    if(v) u.voice=v; u.lang=v?v.lang:"es-AR"; u.rate=1; speechSynthesis.speak(u); }catch(_){}
 }
 
 /* ====================== render ====================== */
@@ -2406,6 +2734,12 @@ document.addEventListener("click", e=>{
   if(d.tab){ S.vozPend=null; S.lockH=null; S.subPedida=false; S.tab=d.tab; S.view="home"; S.f=null; render(); window.scrollTo(0,0); return; }
   if(b.id==="btn-sync"){ sync(); toast(Object.keys(S.outbox).length?"Subiendo datos…":"Buscando novedades…"); return; }
   if(d.voz){ vozToggle(d.voz); return; }
+  if(d.cq){ cqPreguntar(($("#cq")||{}).value); return; }
+  if(d.cqej){ cqPreguntar(d.cqej); return; }
+  if(d.cqoir){ const c=(S.chat||[])[Number(d.cqoir)]; if(c) cqHablar(c.txt); return; }
+  if(d.cqcop){ const c=(S.chat||[])[Number(d.cqcop)]; if(c) copiar(`${estab().nombre} · ${c.q}\n${c.txt}`); return; }
+  if(d.cqborrar){ S.chat=[]; try{ speechSynthesis.cancel(); }catch(_){} render(); return; }
+  if(d.cqver){ S.chat=[]; render(); return; }
   if(d.new){ nuevo(d.new); return; }
   if(d.instalar){ instalar(); return; }
   if(d.codnuevo){ let v=($("#cod-nuevo").value||"").trim(); if(/^[a-z]{3}-[a-z0-9]{4}$/i.test(v)) v=v.toUpperCase(); if(!v){ toast("Escribí el código"); return; } S.set.codigo=v; S.codMal=false; S.syncState="idle"; persist(); render(); sync(); return; }
@@ -2560,6 +2894,7 @@ document.addEventListener("keydown", e=>{
   const t=e.target;
   if(e.key==="Enter"){
     if(t.id==="q"){ e.preventDefault(); preguntar(); return; }
+    if(t.id==="cq"){ e.preventDefault(); cqPreguntar(t.value); return; }
     if(t.id==="lk-in"){ e.preventDefault(); desbloquear(); return; }
     if(t.dataset && (t.dataset.f==="animal"||t.dataset.f==="madre"||t.dataset.f==="ternero"||t.dataset.f==="peso")){
       e.preventDefault(); t.blur();
