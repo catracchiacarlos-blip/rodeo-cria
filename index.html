@@ -658,6 +658,7 @@ function gps(f){
 
 /* ====================== formularios ====================== */
 function nuevo(tipo, extra={}){
+  if(!accHoja((seccDeHoja(tipo)||"campo")+"."+tipo)){ toast("No tenés habilitada esa hoja. Pedísela al asesor."); return; }
   if(!pedirHoja(tipo, ()=>nuevo(tipo, extra))) return;
   /* revisión 08/12/2026: el lote que viene marcado es el último usado en ESTE tipo de registro (antes era el último de cualquier hoja:
      un tacto quedaba en el corral de la última compra sin que nadie lo eligiera) */
@@ -1138,19 +1139,71 @@ const equipoTxt = () => esCompu()?"Computadora":esIOS()?"iPhone":"Celular";
 function registrarUsuario(){
   if(S.set.rol!=="campo" || !S.set.estab || !S.set.usrId || necesitaConexion()) return;
   const r=usrRec(), hoy=todayStr(), nombre=S.set.operario||"", celular=S.set.celular||"";
-  if(!r){ put({clase:"config",tipo:"usuario",id:usrId(),estab:S.set.estab,nombre,celular,equipo:equipoTxt(),alta:nowLocal(),ultima:hoy,activo:true}); return; }
+  if(!r){ put({clase:"config",tipo:"usuario",hojas:[],id:usrId(),estab:S.set.estab,nombre,celular,equipo:equipoTxt(),alta:nowLocal(),ultima:hoy,activo:true}); return; }
   if(r.borrado) return;
   if(r.nombre!==nombre || (r.celular||"")!==celular || r.ultima!==hoy) put({...r,nombre,celular,ultima:hoy});
 }
 const usuariosE = (id=S.set.estab) => Object.values(S.R).filter(r=>r.tipo==="usuario" && !r.borrado && r.estab===id)
   .sort((a,b)=>(a.activo===false)-(b.activo===false) || String(a.nombre).localeCompare(String(b.nombre),"es"));
+
+/* ====================== acceso por hoja (pedido de Carlos, 08/12/2026) ======================
+   Cada celular que se vincula con el código de un campo queda en Ajustes → Usuarios. El administrador marca con un toque
+   a qué hojas entra. Sin marcar, ese celular no ve esa hoja ni su pestaña. Los celulares anotados antes de esto
+   (sin lista de hojas) siguen con acceso completo hasta que el administrador elija. Las claves siguen funcionando aparte. */
+const ACC_SECC = [["rebano","Rebaño",[["oficina.resumen","Stock y novedades"]]],
+  ...SECC.map(([s,l])=>[s,l,(HOJAS[s]||[]).map(([h,n])=>[s+"."+h,n])])];
+const accRestringido = () => S.set.rol==="campo" && !!usrRec() && Array.isArray(usrRec().hojas);
+const accHoja = k => !accRestringido() || usrRec().hojas.includes(k);
+const accTab = t => t==="rebano" ? accHoja("oficina.resumen") : (HOJAS[t]||[]).some(([h])=>accHoja(t+"."+h));
+const accNinguna = () => accRestringido() && !usrRec().hojas.length;
+function renderSinAcceso(){
+  return `<div class="card" style="text-align:center;padding:28px 18px"><h2 style="margin-top:0">Esperando autorización</h2>
+    <p class="muted">${esc(S.set.operario||"Hola")}: ya quedaste anotado en ${esc(estab().nombre)}. Falta que el asesor te habilite las hojas en las que vas a cargar. Cuando lo haga, aparecen solas.</p>
+    <button class="btn solid" data-reintentar="1">Ya me habilitaron: reintentar</button></div>`;
+}
+/* después de dibujar: se esconden pestañas y botones de hojas no habilitadas */
+function accFiltrar(){
+  const nav=document.querySelectorAll("nav.tabs button");
+  nav.forEach(b=>{ b.hidden = accRestringido() && !accTab(b.dataset.tab); });
+  if(!accRestringido()) return;
+  const app=$("#app"), hide=(sel,k)=>app.querySelectorAll(sel).forEach(x=>{ if(!accHoja(k(x))) x.remove(); });
+  hide("[data-new]", x=>(seccDeHoja(x.dataset.new)||"campo")+"."+x.dataset.new);
+  hide("[data-mover]", ()=>"campo.hacienda");
+  hide("[data-sub]", x=>"oficina."+x.dataset.sub);
+  hide("[data-fxnew]", ()=>"feedlot.auditorias");
+  hide('[data-fxgo="corrales-ed"]', ()=>"feedlot.corrales");
+  hide('[data-fxgo="historico"],[data-fxgo="inicio"]', ()=>"feedlot.auditorias");
+}
+/* pestaña o hoja no habilitada: se pasa a la primera que sí lo está */
+function accCorregirTab(){
+  if(!accRestringido()) return;
+  if(!accTab(S.tab)){ const t=["rebano","campo","manga","feedlot","oficina","consultas"].find(accTab); if(t){ S.tab=t; S.view="home"; S.f=null; } }
+  if(S.tab==="oficina" && !accHoja("oficina."+S.sub)){ const h=(HOJAS.oficina||[]).find(([x])=>accHoja("oficina."+x)); if(h) S.sub=h[0]; }
+  if(S.tab==="feedlot" && typeof FX!=="undefined"){ if(FX.v==="corrales-ed"&&!accHoja("feedlot.corrales")) FX.v="inicio"; if(FX.v!=="corrales-ed"&&!accHoja("feedlot.auditorias")&&accHoja("feedlot.corrales")) FX.v="corrales-ed"; }
+}
+/* panel del administrador: un toque por hoja */
+function accPanel(u){
+  const H=Array.isArray(u.hojas)?u.hojas:null, todas=!H, n=H?H.length:0;
+  return `<details style="margin:6px 0" data-accdet="${esc(u.id)}" ${(H&&!n)||S.accOpen===u.id?"open":""}><summary class="small">${todas?"Acceso a todas las hojas":n?`Entra a ${n} hoja${n>1?"s":""}`:"<b>Esperando autorización</b>: tocá las hojas que puede usar"}</summary>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button class="chip ${todas?"ok":""}" data-usrtodas="${esc(u.id)}">Todas</button><button class="chip" data-usrninguna="${esc(u.id)}">Ninguna</button></div>
+    ${ACC_SECC.map(([s,l,hs])=>`<div class="lbl" style="margin:8px 0 4px">${esc(l)}</div><div class="chips">${hs.map(([k,n])=>`<button class="chip ${todas||H.includes(k)?"ok":""}" data-usrhoja="${esc(u.id)}|${k}">${todas||H.includes(k)?"✓ ":""}${esc(n)}</button>`).join("")}</div>`).join("")}</details>`;
+}
+function accToggle(id,k){
+  const u=S.R[id]; if(!u) return; S.accOpen=id;   // el panel queda abierto mientras se marcan hojas
+  const todas=ACC_SECC.flatMap(x=>x[2].map(y=>y[0]));
+  let H=Array.isArray(u.hojas)?u.hojas.slice():todas.slice();
+  H = H.includes(k) ? H.filter(x=>x!==k) : [...H,k];
+  put({...u,hojas:H}); const y=window.scrollY; render(); window.scrollTo(0,y);
+}
+const accPendientes = () => usuariosE().filter(u=>u.activo!==false && Array.isArray(u.hojas) && !u.hojas.length);
 function renderUsuarios(){
   const E=estab(), U=usuariosE(), act=U.filter(u=>u.activo!==false).length;
   return `<div class="card"><h3 style="margin-top:0">Usuarios de ${esc(E.nombre)}</h3>
-    <p class="small muted" style="margin-top:0">Cada celular o compu que entra con el código de este campo queda anotado acá con el nombre y el celular que puso. Si desactivás a alguien, la próxima vez que su app se conecte queda bloqueada (lo que ya cargó se sube igual). Activos: <b>${act}</b> de ${U.length}.</p>
+    <p class="small muted" style="margin-top:0">Cada celular o compu que entra con el código de este campo queda anotado acá con el nombre y el celular que puso. Tocá las hojas a las que puede entrar cada uno: las que no marques no le aparecen. Si desactivás a alguien, la próxima vez que su app se conecte queda bloqueada (lo que ya cargó se sube igual). Activos: <b>${act}</b> de ${U.length}.</p>
     <div class="list">${U.map(u=>{ const on=u.activo!==false;
       return `<div class="kblock" style="margin:6px 0"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b class="grow">${esc(u.nombre||"Sin nombre")}</b><span class="chip ${on?"ok":""}">${on?"Activo":"Desactivado"}</span>${S.outbox[u.id]?`<span class="chip">sin subir</span>`:""}</div>
         <div class="small muted" style="margin:4px 0">${u.celular?"Cel. "+esc(u.celular)+" · ":""}${esc(u.equipo||"")}${u.alta?" · alta "+fmtD(u.alta.slice(0,10)):""}${u.ultima?" · última conexión "+fmtD(u.ultima):""}</div>
+        ${on?accPanel(u):""}
         <button class="btn ${on?"":"solid"}" data-usract="${esc(u.id)}">${on?"Desactivar":"Activar"}</button></div>`; }).join("")||`<p class="muted">Todavía no entró nadie con el código de este campo (o tienen la versión vieja de la app: se anotan solos al actualizarse).</p>`}</div></div>`;
 }
 function usrToggle(b,id){
@@ -1233,6 +1286,7 @@ function banners(){
   else if(S.syncState==="err" && S.codMal) h+=`<div class="banner"><b>El código de acceso no es válido.</b> Pedile el código nuevo al asesor y escribilo acá. Lo cargado sigue guardado en el celular.
     <div style="display:flex;gap:8px;margin-top:8px"><input type="text" id="cod-nuevo" autocapitalize="characters" autocomplete="off" placeholder="Código"><button class="btn solid" data-codnuevo="1">Guardar</button></div></div>`;
   else if(S.syncState==="err") h+=`<div class="banner"><b>No se pudo subir.</b> ${esc(S.syncErr)}. Los datos siguen guardados en el celular.</div>`;
+  if(esAdmin()){ const n=accPendientes().length; if(n) h+=`<div class="banner"><b>${n} celular${n>1?"es":""} esperando autorización</b> en ${esc(estab().nombre)}. <button class="chip" data-accver="1">Elegir hojas</button></div>`; }
   if(esAdmin()){ const L=listaEstabs(); h+=`<div class="estabbar"><label for="sel-estab">Campo</label><select id="sel-estab">${Object.entries(L).map(([id,n])=>`<option value="${esc(id)}" ${id===S.set.estab?"selected":""}>${esc(n)}</option>`).join("")}</select></div>`; }
   return h + bannerInstalar();
 }
@@ -3122,10 +3176,11 @@ function render(){
   $("#h-title").textContent = "Cría Feedlot";
   $("#h-sub").textContent = `${E.nombre} · ${S.set.operario||"APSAVET"}`;
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab===S.tab&&S.view!=="setup"?"page":"false"));
-  $("#tabs").hidden = S.view==="setup" || usrBloqueado();
+  accCorregirTab();
+  $("#tabs").hidden = S.view==="setup" || usrBloqueado() || accNinguna();
   const app=$("#app");
-  app.innerHTML = (S.copyTxt?`<div class="card"><h3 style="margin-top:0">Copiá este texto</h3><textarea readonly style="min-height:160px">${esc(S.copyTxt)}</textarea><button class="btn block" data-copyx="1" style="margin-top:8px">Cerrar</button></div>`:"") + (S.view==="setup"?renderSetup(): usrBloqueado()?renderBloqueado(): S.lockH?renderLock(S.lockH.s,S.lockH.h): S.view==="form"?(abierta(S.tab)?renderForm():renderLock()): renderHome());
-  renderSavebar(); fxSavebar(); renderSync();
+  app.innerHTML = (S.copyTxt?`<div class="card"><h3 style="margin-top:0">Copiá este texto</h3><textarea readonly style="min-height:160px">${esc(S.copyTxt)}</textarea><button class="btn block" data-copyx="1" style="margin-top:8px">Cerrar</button></div>`:"") + (S.view==="setup"?renderSetup(): usrBloqueado()?renderBloqueado(): accNinguna()?renderSinAcceso(): S.lockH?renderLock(S.lockH.s,S.lockH.h): S.view==="form"?(abierta(S.tab)?renderForm():renderLock()): renderHome());
+  renderSavebar(); fxSavebar(); renderSync(); accFiltrar();
   if(S.versionNueva && !ocupado()){ S.versionNueva=false; aplicarVersion(); }
 }
 
@@ -3479,6 +3534,10 @@ document.addEventListener("click", e=>{
   if(d.bstraer){ const k=d.bstraer, B=BASES[k], E=estab(); E[k]=E[k]||[]; let n=0; [...new Set(eventos().filter(r=>r.tipo==="ia").map(r=>r[B.campo]).filter(Boolean))].forEach(v=>{ if(!E[k].some(x=>norm(x.nombre)===norm(v))){ E[k].push({id:uid(),nombre:v}); n++; } }); if(n) saveEstab(E); S.basesAbiertas=true; toast(`Agregados: ${n}`); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.bajabase){ if(!armar(b,"¿Quitar? Tocá de nuevo")) return; const [k,id]=d.bajabase.split("|"), E=estab(); E[k]=(E[k]||[]).filter(x=>x.id!==id); saveEstab(E); S.basesAbiertas=true; toast("Quitado de la lista (las inseminaciones cargadas no cambian)"); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.usract){ usrToggle(b,d.usract); return; }
+  if(d.accver){ S.tab="oficina"; S.sub="ajustes"; S.subPedida=true; S.view="home"; render(); setTimeout(()=>{ const c=[...document.querySelectorAll("#app h3")].find(x=>/Usuarios de/.test(x.textContent)); if(c) c.scrollIntoView({block:"start"}); },50); return; }
+  if(d.usrhoja){ const i=d.usrhoja.indexOf("|"); accToggle(d.usrhoja.slice(0,i), d.usrhoja.slice(i+1)); return; }
+  if(d.usrtodas){ const u=S.R[d.usrtodas]; S.accOpen=d.usrtodas; if(u){ const v={...u}; delete v.hojas; put(v); render(); toast("Acceso a todas las hojas"); } return; }
+  if(d.usrninguna){ const u=S.R[d.usrninguna]; S.accOpen=d.usrninguna; if(u){ put({...u,hojas:[]}); render(); toast("Sin hojas: queda esperando autorización"); } return; }
   if(d.subirtodo){ if(!armar(b,"Tocá de nuevo para subir todo")) return; Object.keys(S.R).forEach(id=>S.outbox[id]=true); persist(); sync(); toast("Subiendo todo…"); render(); return; }
   if(d.chromeno){ try{ localStorage.setItem("rc-chrome-no","1"); }catch(_){} refrescarInst(); return; }
   if(d.instno){ INST.oculto=true; try{ localStorage.setItem("rc-inst-no","1"); }catch(_){} toast("Lo podés instalar después desde Oficina → Ajustes"); refrescarInst(); return; }
@@ -3616,7 +3675,7 @@ document.addEventListener("change", e=>{
   if(d.catn||d.catv){ const E=estab(); E.cats=JSON.parse(JSON.stringify(catsE(E))); const c=E.cats.find(x=>x.id===(d.catn||d.catv)); if(c){ if(d.catn){ const v=t.value.trim(); if(v) c.nombre=v; } else c.vientre=t.checked; saveEstab(E); } render(); return; }
   if(d.lper){ S.loteP[d.lper]=t.value; render(); return; }
   if(d.estf){ const E=estab(); E[d.estf]=num(t.value); saveEstab(E); render(); return; }
-  if(d.estn){ const n=t.value.trim(); if(!n){ render(); return; } const E=estab(); E.nombre=n; saveEstab(E); render(); toast("Nombre guardado"); return; }
+  if(d.estn){ const n=t.value.trim(); if(!n){ t.value=estab().nombre||""; return; } const E=estab(); E.nombre=n; saveEstab(E); $("#h-sub").textContent=`${E.nombre} · ${S.set.operario||"APSAVET"}`; toast("Nombre guardado"); return; }   // sin redibujar: el toque siguiente (por ejemplo Agregar lote) no se pierde
   if(d.potha!==undefined){ potGuardar(d.potha,t.value); S.potAbierto=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Hectáreas guardadas"); return; }
   if(d.meta){ const E=estab(); E.metas=E.metas||{}; const v=num(t.value); if(v==null) delete E.metas[d.meta]; else E.metas[d.meta]=v; saveEstab(E); S.metasAbiertas=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Meta guardada"); return; }
   if(d.planrodeo){ const E=estab(), tk=E.plan[Number(d.planrodeo)]; if(tk){ if(t.value) tk.rodeo=t.value; else delete tk.rodeo; saveEstab(E); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
