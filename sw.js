@@ -25,6 +25,7 @@ function deLaRed(req, ms) {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return; // el servidor de datos va siempre por la red
+  if (url.pathname.includes("/feedlot/")) return; // Cría Feedlot (carpeta feedlot/) tiene su propia copia guardada
 
   const esPagina = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
   const clave = esPagina ? "./index.html" : req;
