@@ -551,7 +551,7 @@ function mezclarCfg(base, local, server){
   new Set([...Object.keys(local),...Object.keys(base)]).forEach(k=>{
     if(k==="actualizadoLocal"||k==="actualizado") return;
     if(jss(local[k])===jss(base[k])) return;            // este equipo no lo cambió: queda lo del servidor
-    if(["lotes","pajuelas","inseminadores","potreros","corralesFeed"].includes(k) && Array.isArray(local[k])){ out[k]=mezclarLista(base[k],local[k],server[k]); return; }
+    if(["lotes","pajuelas","inseminadores","potreros"].includes(k) && Array.isArray(local[k])){ out[k]=mezclarLista(base[k],local[k],server[k]); return; }
     if(local[k]===undefined) delete out[k]; else out[k]=local[k];
   });
   out.actualizadoLocal=local.actualizadoLocal;
@@ -2235,7 +2235,8 @@ function formLoteEd(l){
   return `<div class="card"><h3 style="margin-top:0">${l._nuevo?"Nuevo potrero / lote":"Editar lote"}</h3>
     <div class="row2">${fld("Potrero",`<input type="text" id="le-potrero" list="dl-potreros" value="${esc(l.potrero||"")}" placeholder="Elegí o escribí"><datalist id="dl-potreros">${potrerosE().map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`)}${fld("Ha del potrero",`<input type="text" inputmode="decimal" autocomplete="off" id="le-hapot" value="${hp!=null?String(hp).replace(".",","):""}" placeholder="Opcional">`)}</div>
     ${fld("Lote",`<input type="text" id="le-nombre" value="${esc(l.nombre||"")}" placeholder="Ej. Vacas 1° servicio">`,l._nuevo?"Opcional. Vacío sin animales: se guarda solo el potrero. Vacío con animales: el lote toma el nombre del potrero.":"")}
-    <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="le-corral" ${l.corral?"checked":""} style="width:22px;height:22px"> Lote de corral / encierre (no cuenta en la carga ni en la superficie de cría)</label>
+    <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="le-corral" ${l.corral?"checked":""} style="width:22px;height:22px"> Lote de corral / encierre (no cuenta en la carga ni en la superficie de cría; aparece en Feedlot → recorrida de corrales)</label>
+    ${fld("Metros de comedero (corrales)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-mtscom" value="${l.mtsCom??""}" placeholder="Opcional">`,"Para los cm de comedero por cabeza en la auditoría de feedlot.")}
     <div class="row2">${fld("Parcela",`<input type="text" id="le-parcela" value="${esc(l.parcela||"")}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Ha del lote",`<input type="text" inputmode="decimal" autocomplete="off" id="le-ha" value="${l.ha??""}">`)}${fld("Ha de la parcela",`<input type="text" inputmode="decimal" autocomplete="off" id="le-haparcela" value="${l.haParcela??""}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Tipo de pastura",`<input type="text" id="le-pastura" list="dl-pasturas" value="${esc(l.pastura||"")}" placeholder="Elegí o escribí"><datalist id="dl-pasturas">${PASTURAS.map(x=>`<option value="${x}">`).join("")}</datalist>`)}${fld("Carga posible (cab/ha)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-cargamax" value="${l.cargaMax??""}">`)}</div>
@@ -2264,6 +2265,7 @@ function guardarLote(){
   const comp={}; catsE(E).forEach(c=>{ const v=num($("#le-c-"+c.id).value); if(v) comp[c.id]=v; });
   const r={id:l.id,nombre:n,potrero:$("#le-potrero").value.trim(),parcela:$("#le-parcela").value.trim(),haParcela:num($("#le-haparcela").value),ha:num($("#le-ha").value),pastura:$("#le-pastura").value.trim(),cargaMax:num($("#le-cargamax").value),aguadas:$("#le-aguadas").value.trim(),ingreso:$("#le-ingreso").value,salida:$("#le-salida").value,comp,obs:$("#le-obs").value.trim()};
   if($("#le-corral").checked) r.corral=true;
+  { const mc=num(($("#le-mtscom")||{}).value); if(mc!=null) r.mtsCom=mc; }
   const i=E.lotes.findIndex(x=>x.id===l.id), old=i>=0?E.lotes[i]:null, fIn=($("#le-fechastock").value||"");
   let ts=old&&old.stockTs||"";
   const oc=(old&&old.comp)||{}, compIgual=Object.keys({...comp,...oc}).every(k=>(num(comp[k])||0)===(num(oc[k])||0)), totIgual=old&&Object.values(comp).reduce((a,v)=>a+(num(v)||0),0)===Object.values(oc).reduce((a,v)=>a+(num(v)||0),0);
@@ -3116,7 +3118,7 @@ function render(){
    Hoja nueva de "Cría Feedlot": auditoría de feedlot (planilla general y recorrida corral por corral), tomada de la app
    "Auditorías Feedlot Los Ranqueles". Las auditorías se guardan en el mismo servidor que el resto de la app
    (registros clase "config", tipo "auditoria", así no se mezclan con los eventos del rodeo de cría).
-   Los corrales de cada establecimiento se editan en Feedlot → Corrales (E.corralesFeed). */
+   Los corrales son los lotes marcados "corral / encierre" de Oficina → Lotes (misma lista para stock y auditoría). */
 const FX_GENERAL = [
   {id:"patio", title:"Patio de alimentación", items:[
     ["estado_patio","Estado del patio de alimentación"],["extraccion_silo","Extracción de silo"],["carga_mezclado","Carga y mezclado"],
@@ -3185,22 +3187,21 @@ function fxHallazgos(a){
   return {list:out,fixed,prev,nuevos:out.filter(h=>!h.streak).length,repetidos:out.filter(h=>h.streak).length};
 }
 
-/* ----- corrales del establecimiento (editables) ----- */
-function fxCorralesDefault(E){
-  if(E.estab==="los-ranqueles"){
-    const mts={}; fxHistorico().filter(a=>a.aud==="corrales").slice().reverse().forEach(a=>(a.corrales||[]).forEach(p=>{ if(p.mts) mts[norm(p.corral)]=p.mts; }));
-    return FX_PENS_RANQ.map(n=>({id:"cr-"+slug(n),nombre:n,mts:mts[norm(n)]??null}));
-  }
-  return lotesE(E).filter(esCorral).map(l=>({id:"cr-"+slug(l.nombre),nombre:l.nombre,mts:null}));
+/* ----- corrales: son los lotes marcados "corral / encierre" en Oficina → Lotes (una sola lista para stock y auditoría) ----- */
+const fxCorrales = (E=estab()) => lotesE(E).filter(esCorral);
+const fxCabCorral = l => { const x=stockLote(l); return x ? x.actual : cabLote(l); };
+function fxNuevoCorral(n, mts){
+  const E=estab(); E.lotes=(E.lotes||[]).slice();
+  if(E.lotes.some(x=>!x.borrado&&norm(x.nombre)===norm(n))) return false;
+  const r={id:uid(), nombre:n, corral:true}; if(num(mts)!=null) r.mtsCom=num(mts);
+  E.lotes.push(r); saveEstab(E); return true;
 }
-const fxCorrales = (E=estab()) => Array.isArray(E.corralesFeed) ? E.corralesFeed.filter(c=>!c.borrado) : fxCorralesDefault(E);
-function fxGuardarCorrales(lista){ const E=estab(); E.corralesFeed=lista.map(c=>({id:c.id,nombre:c.nombre,mts:num(c.mts)})); saveEstab(E); }
-
+function fxMtsCorral(id, mts){ const E=estab(); E.lotes=(E.lotes||[]).map(l=>l.id===id?{...l, mtsCom:num(mts)}:l); saveEstab(E); }
 /* ----- formularios ----- */
 function fxBlank(aud){
   const base={aud, escala:5, fecha:todayStr(), realizo:fxLs.get("realizo")||"", auditor:fxLs.get("auditor")||S.set.operario||"", obs:""};
   if(aud==="general") return {...base, items:{}, nums:{}};
-  return {...base, corrales:fxCorrales().map(c=>({corral:c.nombre, items:{}, mts:num(c.mts)}))};
+  return {...base, corrales:fxCorrales().map(l=>{ const cab=fxCabCorral(l); return {corral:l.nombre, loteId:l.id, items:{}, mts:num(l.mtsCom), animales:cab||null}; })};
 }
 const fxDraftKey = aud => "draft-"+S.set.estab+"-"+aud;
 let fxDraftT;
@@ -3240,16 +3241,16 @@ function fxFormGeneral(){
 function fxFormCorrales(){
   const f=FX.form, e=fxEsc(f);
   return `<button class="back" data-fxgo="inicio">← Volver</button><h1 style="margin-bottom:2px">Recorrida de corrales</h1><p class="muted" style="margin:0 0 8px">${esc(estab().nombre)}</p>
-  <p class="small muted" style="margin:0">Abrí cada corral y calificalo. "Todo bueno" marca 1 en todos los ítems y después corregís solo lo que esté mal. La lista sale de Feedlot → Corrales.</p>${fxLegend(e)}
+  <p class="small muted" style="margin:0">Abrí cada corral y calificalo. "Todo bueno" marca 1 en todos los ítems y después corregís solo lo que esté mal. Los corrales son los lotes de corral de Oficina → Lotes; las cabezas vienen del stock.</p>${fxLegend(e)}
   ${fxHead(f)}
-  ${f.corrales.length?"":`<div class="banner">Este establecimiento no tiene corrales cargados. Agregalos acá abajo o en Feedlot → Corrales.</div>`}
+  ${f.corrales.length?"":`<div class="banner">Este establecimiento no tiene corrales. Agregalos acá abajo o en Feedlot → Corrales (quedan como lotes de corral en Oficina → Lotes).</div>`}
   ${f.corrales.map((p,i)=>{ const open=FX.openPen===i, cab=num(p.animales)>0&&num(p.mts)>0?Math.round(num(p.mts)/num(p.animales)*100)+" cm/cab":"";
     return `<div class="card fxpen"><button class="fxpenh" data-fxpen="${i}" aria-expanded="${open}"><b>${esc(fxPenLbl(p.corral))}</b><span class="chips" style="flex:1">${fxSecChip(Object.values(p.items),e)}${num(p.animales)?`<span class="chip">${f0(num(p.animales))} cab</span>`:""}</span><span class="muted">${open?"▴":"▾"}</span></button>
       ${open?`<div class="row2" style="grid-template-columns:1fr 1fr;margin-top:10px">${fld("Animales",`<input type="text" inputmode="numeric" data-fxp="${i}.animales" value="${p.animales??""}">`)}${fld("Metros de comedero",`<input type="text" inputmode="decimal" data-fxp="${i}.mts" value="${p.mts??""}">`,cab)}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn" data-fxall="${i}">Todo bueno</button><button type="button" class="btn danger" data-fxrmpen="${i}">Quitar de esta recorrida</button></div>
         ${FX_PEN.map(([k,l])=>`<div class="fxitem"><div class="fxl">${esc(l)}</div>${fxSeg("corrales."+i+"."+k,p.items[k]??null,e)}</div>`).join("")}`:""}</div>`; }).join("")}
   <div class="card"><div style="display:flex;gap:8px"><input type="text" id="fx-newpen" placeholder="Agregar corral (ej. 27)"><button type="button" class="btn" data-fxaddpen="1">Agregar</button></div>
-    <p class="small muted" style="margin:6px 0 0">El corral que agregues acá también queda en la lista de corrales del establecimiento.</p></div>
+    <p class="small muted" style="margin:6px 0 0">El corral que agregues acá queda también como lote de corral en Oficina → Lotes.</p></div>
   ${fld("Observaciones",`<textarea data-fxf="obs" placeholder="Qué se vio, qué se acordó corregir">${esc(f.obs)}</textarea>`)}`;
 }
 function fxSavebar(){
@@ -3267,10 +3268,10 @@ function fxGuardar(){
     operario:S.set.operario||"", usuario:S.set.usrId||"", pct:sc.pct, detalle:`${fxTipoTxt(f.aud)} ${fxFecha(f.fecha)} · ${fxPctTxt(sc.pct)}`};
   if(f.aud==="general"){ r.items={...f.items}; r.nums={...f.nums}; }
   else r.corrales=f.corrales.filter(p=>Object.keys(p.items).length||num(p.animales)||num(p.mts)).map(p=>{ const o={corral:p.corral,items:{...p.items}}; if(num(p.animales)>0) o.animales=num(p.animales); if(num(p.mts)>0) o.mts=num(p.mts); return o; });
-  if(f.aud==="corrales"){ // los metros de comedero que se corrigieron en la recorrida quedan en la lista de corrales
-    const L=fxCorrales().map(c=>({...c})); let cambio=!Array.isArray(estab().corralesFeed);
-    f.corrales.forEach(p=>{ const c=L.find(x=>norm(x.nombre)===norm(p.corral)); if(c&&num(p.mts)!=null&&num(p.mts)!==num(c.mts)){ c.mts=num(p.mts); cambio=true; } });
-    if(cambio) fxGuardarCorrales(L);
+  if(f.aud==="corrales"){ // los metros de comedero corregidos en la recorrida quedan en el lote de corral
+    const E=estab(); let cambio=false;
+    const L=(E.lotes||[]).map(l=>{ const p=f.corrales.find(q=>q.loteId===l.id||(esCorral(l)&&norm(q.corral)===norm(l.nombre))); if(p&&num(p.mts)!=null&&num(p.mts)!==num(l.mtsCom)){ cambio=true; return {...l, mtsCom:num(p.mts)}; } return l; });
+    if(cambio){ E.lotes=L; saveEstab(E); }
   }
   put(r); vibrar();
   fxLs.set(fxDraftKey(f.aud),null); FX.form=null; FX.detailId=r.id; FX.v="detalle"; render(); window.scrollTo(0,0);
@@ -3365,18 +3366,17 @@ function fxDetalle(){
   ${a._hist?"":`<button class="btn danger block" data-fxdel="${esc(a.id)}" style="margin-top:12px">Borrar esta auditoría</button>`}`;
 }
 function fxCorralesView(){
-  const E=estab(), L=fxCorrales(E), guardada=Array.isArray(E.corralesFeed);
+  const E=estab(), L=fxCorrales(E), tot=L.reduce((a,l)=>a+(fxCabCorral(l)||0),0);
   return `<h1 style="margin-bottom:2px">Corrales</h1><p class="muted" style="margin:0 0 12px">Establecimiento: <b>${esc(E.nombre)}</b></p>${fxSubtabs()}
-  <div class="card"><p class="small muted" style="margin-top:0">Esta lista es la que aparece en cada recorrida nueva. Podés agregar, cambiar el nombre, ordenar o quitar corrales, y cargar los metros de comedero (se usan para los cm por cabeza). Las auditorías viejas no cambian.${guardada?"":" <b>Es la lista sugerida: se guarda en cuanto la cambies.</b>"}</p>
-    ${L.length?`<div class="list">${L.map((c,i)=>`<div class="item fxcorr">
-      <input type="text" data-fxcn="${i}" value="${esc(c.nombre)}" aria-label="Nombre del corral" style="flex:1 1 120px;min-width:0">
-      <input type="text" inputmode="decimal" data-fxcm="${i}" value="${c.mts??""}" placeholder="m com." aria-label="Metros de comedero" style="width:84px">
-      <button class="chip" data-fxcup="${i}" aria-label="Subir" ${i?"":"disabled"}>▲</button><button class="chip" data-fxcdown="${i}" aria-label="Bajar" ${i<L.length-1?"":"disabled"}>▼</button>
-      <button class="chip bad" data-fxcdel="${i}" aria-label="Quitar">✕</button></div>`).join("")}</div>`:`<p class="muted">Todavía no hay corrales.</p>`}
+  <div class="card"><p class="small muted" style="margin-top:0">Son los lotes marcados como <b>corral / encierre</b> en Oficina → Lotes: la misma lista sirve para el stock y para la recorrida de corrales. Las cabezas salen del stock. Acá cargás los metros de comedero; para cambiar el nombre, las cabezas o quitar un corral tocá Editar.</p>
+    ${L.length?`<div class="kpis"><div class="kpi"><span>Corrales</span><b>${L.length}</b></div><div class="kpi"><span>Cabezas en corrales</span><b>${f0(tot)}</b></div></div>
+    <div class="list">${L.map(l=>{ const cab=fxCabCorral(l), m=num(l.mtsCom); return `<div class="item fxcorr"><span class="grow"><b>${esc(fxPenLbl(l.nombre))}</b><span class="small muted">${cab?f0(cab)+" cab":"Sin animales"}${cab&&m?" · "+Math.round(m/cab*100)+" cm/cab":""}${l.potrero?" · potrero "+esc(l.potrero):""}</span></span>
+      <input type="text" inputmode="decimal" data-fxcm="${l.id}" value="${m??""}" placeholder="m com." aria-label="Metros de comedero" style="width:84px"><button class="chip" data-fxced="${l.id}">Editar</button></div>`; }).join("")}</div>`
+      :`<p class="muted">Todavía no hay corrales en ${esc(E.nombre)}.</p>`}
     <div style="display:flex;gap:8px;margin-top:12px"><input type="text" id="fx-cnuevo" placeholder="Corral nuevo (ej. 27 o Cargador 8)"><input type="text" inputmode="decimal" id="fx-cnuevo-m" placeholder="m com." style="width:84px"><button class="btn" data-fxcadd="1">Agregar</button></div>
-    <details style="margin-top:10px"><summary class="small">Cargar varios de una vez</summary>
-      <p class="small muted">Escribí un rango o una lista separada por comas. Ej.: <b>1-30</b> o <b>Cargador 1, Cargador 2, Enfermería</b>.</p>
-      <div style="display:flex;gap:8px"><input type="text" id="fx-cvarios" placeholder="1-30"><button class="btn" data-fxcvarios="1">Agregar</button></div></details>
+    <details style="margin-top:10px" ${L.length?"":"open"}><summary class="small">Cargar varios de una vez</summary>
+      <p class="small muted">Escribí un rango o una lista separada por comas. Ej.: <b>1-26</b> o <b>Cargador 1, Cargador 2, Enfermería</b>. Se crean como lotes de corral, sin animales; las cabezas se cargan en Oficina → Lotes o con las entradas de hacienda.</p>
+      <div style="display:flex;gap:8px"><input type="text" id="fx-cvarios" value="${L.length?"":(E.estab==="los-ranqueles"?"1-26, Cargador 1, Cargador 2, Cargador 3, Cargador 4, Cargador 5, Cargador 6, Cargador 7, Enfermería":"")}" placeholder="1-26"><button class="btn" data-fxcvarios="1">Agregar</button></div></details>
   </div>`;
 }
 function renderFeedlot(){
@@ -3391,7 +3391,6 @@ function renderFeedlot(){
   FX.v="inicio"; return banners()+fxInicio();
 }
 function fxRerender(keepScroll){ const y=window.scrollY; render(); if(keepScroll) window.scrollTo(0,y); else window.scrollTo(0,0); }
-function fxListaEditada(fn){ const L=fxCorrales().map(c=>({...c})); fn(L); fxGuardarCorrales(L); fxRerender(true); }
 
 /* ----- eventos de la hoja Feedlot (atributos data-fx…, no chocan con el resto de la app) ----- */
 document.addEventListener("click", e=>{
@@ -3411,20 +3410,17 @@ document.addEventListener("click", e=>{
   if(d.fxaddpen && FX.form){ const inp=$("#fx-newpen"), n=(inp&&inp.value||"").trim(); if(!n) return;
     if(FX.form.corrales.some(p=>norm(p.corral)===norm(n))){ toast("Ese corral ya está en la recorrida"); return; }
     FX.form.corrales.push({corral:n,items:{}}); FX.openPen=FX.form.corrales.length-1; fxSaveDraft();
-    const L=fxCorrales().map(c=>({...c})); if(!L.some(c=>norm(c.nombre)===norm(n))){ L.push({id:"cr-"+uid(),nombre:n,mts:null}); fxGuardarCorrales(L); }
+    fxNuevoCorral(n); const lc=fxCorrales().find(l=>norm(l.nombre)===norm(n)); if(lc) FX.form.corrales[FX.form.corrales.length-1].loteId=lc.id;
     fxRerender(true); return; }
   if(d.fxdiscard && FX.form){ if(!armar(b,"¿Seguro?")) return; const aud=FX.form.aud; FX.form=fxBlank(aud); fxLs.set(fxDraftKey(aud),null); fxRerender(); toast("Formulario vacío"); return; }
   if(d.fxsave){ fxGuardar(); return; }
   if(d.fxdel){ if(!armar(b,"Tocá de nuevo para borrar")) return; const r=S.R[d.fxdel]; if(r){ r.borrado=true; put(r); } FX.v="historico"; fxRerender(); toast("Auditoría borrada"); return; }
-  if(d.fxcadd){ const n=($("#fx-cnuevo").value||"").trim(), m=num($("#fx-cnuevo-m").value); if(!n){ toast("Escribí el nombre del corral"); return; }
-    if(fxCorrales().some(c=>norm(c.nombre)===norm(n))){ toast("Ese corral ya está"); return; }
-    fxListaEditada(L=>L.push({id:"cr-"+uid(),nombre:n,mts:m})); toast("Corral agregado"); return; }
+  if(d.fxcadd){ const n=($("#fx-cnuevo").value||"").trim(); if(!n){ toast("Escribí el nombre del corral"); return; }
+    if(!fxNuevoCorral(n,$("#fx-cnuevo-m").value)){ toast("Ya hay un lote con ese nombre"); return; } fxRerender(true); toast("Corral agregado"); return; }
   if(d.fxcvarios){ const t=($("#fx-cvarios").value||"").trim(); if(!t) return; const ns=[];
     t.split(",").map(x=>x.trim()).filter(Boolean).forEach(x=>{ const r=x.match(/^(\d+)\s*-\s*(\d+)$/); if(r){ const a=+r[1], z=+r[2]; if(z>=a&&z-a<200) for(let i=a;i<=z;i++) ns.push(String(i)); } else ns.push(x); });
-    let n=0; fxListaEditada(L=>ns.forEach(x=>{ if(!L.some(c=>norm(c.nombre)===norm(x))){ L.push({id:"cr-"+uid(),nombre:x,mts:null}); n++; } })); toast(n?`${n} corral${n>1?"es":""} agregado${n>1?"s":""}`:"Ya estaban todos"); return; }
-  if(d.fxcup!==undefined){ const i=+d.fxcup; if(i>0) fxListaEditada(L=>{ [L[i-1],L[i]]=[L[i],L[i-1]]; }); return; }
-  if(d.fxcdown!==undefined){ const i=+d.fxcdown; fxListaEditada(L=>{ if(i<L.length-1) [L[i+1],L[i]]=[L[i],L[i+1]]; }); return; }
-  if(d.fxcdel!==undefined){ if(!armar(b,"✕?")) return; const i=+d.fxcdel; fxListaEditada(L=>L.splice(i,1)); toast("Corral quitado de la lista"); return; }
+    let n=0; ns.forEach(x=>{ if(fxNuevoCorral(x)) n++; }); fxRerender(true); toast(n?`${n} corral${n>1?"es":""} agregado${n>1?"s":""}`:"Ya estaban todos"); return; }
+  if(d.fxced){ const l=loteById(d.fxced); if(!l) return; S.tab="oficina"; S.sub="lotes"; S.subPedida=true; S.loteEd=JSON.parse(JSON.stringify(l)); render(); window.scrollTo(0,0); return; }
 });
 document.addEventListener("input", e=>{
   if(S.tab!=="feedlot") return; const t=e.target, d=t.dataset;
@@ -3437,8 +3433,7 @@ document.addEventListener("change", e=>{
   if(d.fxfilt){ FX.filt[d.fxfilt]=t.value; fxRerender(true); return; }
   if(d.fxf==="realizo"||d.fxf==="fecha"){ FX.form&&(FX.form[d.fxf]=t.value); fxSaveDraft(); return; }
   if(d.fxp){ fxRerender(true); return; }
-  if(d.fxcn!==undefined){ const i=+d.fxcn, n=t.value.trim(); if(!n){ fxRerender(true); return; } fxListaEditada(L=>{ if(L[i]) L[i].nombre=n; }); return; }
-  if(d.fxcm!==undefined){ const i=+d.fxcm; fxListaEditada(L=>{ if(L[i]) L[i].mts=num(t.value); }); return; }
+  if(d.fxcm){ fxMtsCorral(d.fxcm, t.value); fxRerender(true); return; }
 });
 
 /* ====================== eventos ====================== */
