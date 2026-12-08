@@ -487,7 +487,9 @@ function calcLote(l,desde,hasta){
     prenez:pct(pre,tac.length),ritmo:dias?par.length/dias:null,ult7:par.filter(e=>Date.now()-new Date(e.fecha)<=7*864e5).length,pesoNac:pn.length?pn.reduce((a,b)=>a+b,0)/pn.length:null,carga:num(l.ha)?cab/num(l.ha):null};
 }
 function estabRec(id){ id=id||S.set.estab; const r=S.R["estab-"+id]; return r && !r.borrado ? r : null; }
-function estabNuevo(id){ id=id||S.set.estab||ESTAB_DEFAULT.id; return {clase:"config", tipo:"estab", id:"estab-"+id, estab:id, nombre:(S.set.estabNombre&&S.set.rol!=="admin"&&id===S.set.estab?S.set.estabNombre:null)||ESTAB_NOMBRES[id]||campoNombre(S.set.estab)||S.set.estab, plan:JSON.parse(JSON.stringify(PLAN_BASE)), metas:{...METAS_BASE}, campanas:{}, potreros:[], detalle:"" }; }
+/* "campo-prueba" → "Campo prueba" (si el link trae un establecimiento nuevo, que no se vea con guiones) */
+const nomDeSlug = s => { s=String(s||"").replace(/-/g," ").trim(); return s ? s.charAt(0).toUpperCase()+s.slice(1) : s; };
+function estabNuevo(id){ id=id||S.set.estab||ESTAB_DEFAULT.id; return {clase:"config", tipo:"estab", id:"estab-"+id, estab:id, nombre:(S.set.estabNombre&&S.set.rol!=="admin"&&id===S.set.estab?S.set.estabNombre:null)||ESTAB_NOMBRES[id]||campoNombre(S.set.estab)||nomDeSlug(S.set.estab), plan:JSON.parse(JSON.stringify(PLAN_BASE)), metas:{...METAS_BASE}, campanas:{}, potreros:[], detalle:"" }; }
 function estab(){
   let r=estabRec();
   if(!r){ r=estabNuevo(); }
@@ -657,9 +659,12 @@ function gps(f){
 /* ====================== formularios ====================== */
 function nuevo(tipo, extra={}){
   if(!pedirHoja(tipo, ()=>nuevo(tipo, extra))) return;
-  const ids0=(S.set.loteIds&&S.set.loteIds.length?S.set.loteIds:(S.set.loteId?[S.set.loteId]:[])).filter(loteById), ids=LOTE_MULTI.has(tipo)?ids0:ids0.slice(0,1);
-  const lote0=ids.length?ids.map(id=>loteById(id).nombre).join(", "):(ids0.length||String(S.set.lote||"").includes(", ")?"":S.set.lote||"");
-  const f={tipo, fecha:nowLocal(), potrero:S.set.potrero||"", lote:lote0, loteId:ids[0]||"", loteIds:ids, madreTipo:"visual", animalTipo:"visual", ...extra};
+  /* revisión 08/12/2026: el lote que viene marcado es el último usado en ESTE tipo de registro (antes era el último de cualquier hoja:
+     un tacto quedaba en el corral de la última compra sin que nadie lo eligiera) */
+  const U=(S.set.ultLote||{})[tipo]||{};
+  const ids0=(U.loteIds&&U.loteIds.length?U.loteIds:(U.loteId?[U.loteId]:[])).filter(loteById), ids=LOTE_MULTI.has(tipo)?ids0:ids0.slice(0,1);
+  const lote0=ids.length?ids.map(id=>loteById(id).nombre).join(", "):(ids0.length||String(U.lote||"").includes(", ")?"":U.lote||"");
+  const f={tipo, fecha:nowLocal(), potrero:U.potrero||"", lote:lote0, loteId:ids[0]||"", loteIds:ids, madreTipo:"visual", animalTipo:"visual", ...extra};
   if(tipo==="pedido"){ f.valor="normal"; f.resultado="pendiente"; }
   if(tipo==="parto"){ f.estado="vivo"; f.dificultad="1"; f.terneroTipo="prov"; }
   if(tipo==="tacto"||tipo==="cc"||tipo==="destete"||tipo==="pesada"||tipo==="ia"){ S.serie=[]; }
@@ -1009,11 +1014,20 @@ function validar(f){
   if(f.tipo==="hacienda" && !f.mov) return "Elegí el movimiento";
   if(f.tipo==="hacienda" && f.mov==="traspot"){ if(!String(f.potreroDesde||"").trim()) return "Elegí el potrero de salida"; if(!f.categoria) return "Elegí la categoría"; const n=num(f.cabezas); if(!(n>=1)) return "Faltan las cabezas";
     if(!String(f.potrero||"").trim()) return "Falta el potrero adonde van"; if(norm(f.potrero)===norm(f.potreroDesde)) return "Es el mismo potrero";
-    const c=catsE().find(x=>x.nombre===f.categoria), disp=c?(stockEnPotrero(f.potreroDesde).out[c.id]||0):0; if(n>disp) return disp?`En el potrero ${f.potreroDesde} hay ${f0(disp)} ${f.categoria.toLowerCase()}`:`En el potrero ${f.potreroDesde} no hay ${f.categoria.toLowerCase()} cargados. Revisá el conteo en Oficina → Lotes`;
+    const c=catsE().find(x=>x.nombre===f.categoria), disp=c?(stockEnPotrero(f.potreroDesde).out[c.id]||0):0; if(n>disp) return disp?`En el potrero ${f.potreroDesde} hay ${f0(disp)} ${f.categoria.toLowerCase()}`:`No hay ${f.categoria.toLowerCase()} en el potrero ${f.potreroDesde}. Revisá el conteo en Oficina → Lotes`;
     if(!tpLotes(f).length) return "No encuentro el lote de esos animales"; return ""; }
   if(f.tipo==="hacienda" && f.mov==="potrero"){ if(!fLoteIds(f).length) return "Elegí el lote que se mueve"; if(!String(f.potrero||"").trim()) return "Falta el potrero de destino"; if(ubicAntes(f).every(x=>x.u.potrero&&norm(x.u.potrero)===norm(f.potrero))) return "Ya está en ese potrero"; return ""; }
   if(f.tipo==="hacienda" && !num(f.cabezas)) return "Faltan las cabezas";
   if(f.tipo==="hacienda" && !f.categoria && catsE().length) return "Elegí la categoría (para descontarla o sumarla en el stock)";
+  /* revisión 08/12/2026: no dejar sacar de un lote más animales de los que tiene (antes se podía vender un toro de un lote de vaquillonas y el stock quedaba en negativo) */
+  if(f.tipo==="hacienda" && !S.editId && (SALIDAS.includes(f.mov)||f.mov==="lote") && f.categoria){
+    const c=catsE().find(x=>x.nombre===f.categoria), n=num(f.cabezas)||0, l=f.loteId&&loteById(f.loteId);
+    if(c && n>0){
+      if(l){ const x=stockLote(l), disp=x?(x.cat[c.id]||0):(num((l.comp||{})[c.id])||0);
+        if(n>disp) return disp?`En el lote ${l.nombre} hay ${f0(disp)} ${f.categoria.toLowerCase()}`:`En el lote ${l.nombre} no hay ${f.categoria.toLowerCase()}. Revisá el lote o la categoría`; }
+      else { const k=stockCalc(), disp=k.lotes.reduce((a,x)=>a+(x.cat[c.id]||0),0); if(n>disp) return disp?`En el campo hay ${f0(disp)} ${f.categoria.toLowerCase()}`:`No hay ${f.categoria.toLowerCase()} cargados en el campo`; }
+    }
+  }
   if(f.tipo==="hacienda" && f.mov!=="lote" && !SALIDAS.includes(f.mov) && !f.loteId && lotesE().length) return "Elegí el lote (de dónde salen o adónde entran)";
   if(f.tipo==="hacienda" && f.mov==="lote"){ if(!f.loteId) return "Elegí el lote de origen"; if(!f.loteDestId) return "Elegí el lote de destino";
     if(f.loteDestId===f.loteId) return "El lote de destino tiene que ser otro";
@@ -1042,7 +1056,8 @@ function guardar(){
   if(ant.length) r.parcelaAnt=[...new Set(ant.map(x=>x.u.parcela))].join(", ");
   if(S.editId){ const o=S.R[S.editId]; ["desdePotrero","parcelaAnt","haciaPotrero","auto"].forEach(k=>{ if(o&&o[k]!=null&&r[k]==null) r[k]=o[k]; }); }
   put(r); vibrar();
-  if(f.potrero) S.set.potrero=f.potrero; if(f.lote){ S.set.lote=f.lote; S.set.loteId=f.loteId||""; S.set.loteIds=LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[]); } persist();
+  if(f.potrero) S.set.potrero=f.potrero; if(f.lote){ S.set.lote=f.lote; S.set.loteId=f.loteId||""; S.set.loteIds=LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[]); }
+  S.set.ultLote={...(S.set.ultLote||{}), [f.tipo]:{potrero:f.potrero||"", lote:f.lote||"", loteId:f.loteId||"", loteIds:LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[])}}; persist();
   const serie=["tacto","cc","destete","pesada","ia"].includes(f.tipo) && !S.editId;
   if(serie){
     S.serie.push(r.id);
@@ -2205,7 +2220,7 @@ function renderLotes(){
   const haTxt=ha?"en lotes de cría":(haGan?"sobre sup. de cría":"");
   return `<h1>Campo y lotes</h1>
   <p class="small muted">Lo que cargues acá lo ven los operarios en la pantalla Campo. Los indicadores por lote se calculan sobre estas cabezas. Los lotes marcados como corral / encierre no entran en la carga ni en la superficie de cría.</p>
-  <div class="card"><div class="row2">${fld("Superficie total (ha)",`<input type="text" inputmode="decimal" autocomplete="off" data-estf="superficie" value="${E.superficie??""}">`)}${fld("Superficie ganadera (ha)",`<input type="text" inputmode="decimal" autocomplete="off" data-estf="superficieGan" value="${E.superficieGan??""}">`)}</div>
+  <div class="card">${fld("Nombre del establecimiento",`<input type="text" autocomplete="off" data-estn="1" value="${esc(E.nombre||"")}" placeholder="Ej. La Esperanza">`,"Es el nombre que aparece arriba, en los informes y en la auditoría de feedlot.")}<div class="row2">${fld("Superficie total (ha)",`<input type="text" inputmode="decimal" autocomplete="off" data-estf="superficie" value="${E.superficie??""}">`)}${fld("Superficie ganadera (ha)",`<input type="text" inputmode="decimal" autocomplete="off" data-estf="superficieGan" value="${E.superficieGan??""}">`)}</div>
   ${fld("Superficie de corrales / encierre (ha)",`<input type="text" inputmode="decimal" autocomplete="off" data-estf="superficieCorr" value="${E.superficieCorr??""}" placeholder="Opcional">`,"Se descuenta de la superficie ganadera: lo que queda es la superficie de cría.")}
   ${haGan?`<p class="small muted" style="margin:4px 0 0">Superficie de cría: <b>${f1(haGan)} ha</b></p>`:""}</div>
   <div class="kpis">
@@ -3149,6 +3164,7 @@ const fxPctCls = p => p==null?"":p>=95?"ok":p>=85?"warn":"bad";
 const fxPctTxt = p => p==null?"—":(p%1===0?p.toFixed(0):p.toFixed(1))+"%";
 const fxTipoTxt = t => t==="corrales"?"Recorrida de corrales":"Feedlot general";
 const fxPenLbl = c => /^\d+$/.test(c)?"Corral "+c:c;
+const fxPenKey = c => norm(c).replace(/^corral\s+/,"");   // "Corral 5" y "5" son el mismo corral (histórico vs. lotes)
 const fxFecha = f => { if(!f) return "Sin fecha"; const [y,m,d]=String(f).slice(0,10).split("-"); return d+"/"+m+"/"+y; };
 const FX = {v:"inicio", form:null, openPen:null, detailId:null, filt:{tipo:"todas",realizo:"todos",desde:"",hasta:""}, corrEd:false};
 const fxLs = { get:k=>{ try{ return JSON.parse(localStorage.getItem("cf-"+k)||"null"); }catch(_){ return null; } }, set:(k,v)=>{ try{ v==null?localStorage.removeItem("cf-"+k):localStorage.setItem("cf-"+k,JSON.stringify(v)); }catch(_){} } };
@@ -3176,7 +3192,7 @@ function fxScore(a){
 function fxHallazgos(a){
   const A=fxAudits(), prior=A.filter(x=>x.aud===a.aud&&x.id!==a.id&&((x.fecha||"")<(a.fecha||"")||(x.fecha===a.fecha&&(x.creado||"")<(a.creado||""))));
   const prev=prior[0]||null, out=[], fixed=[], e=fxEsc(a), keys=[];
-  const valIn=(x,pen,k)=>{ if(x.aud==="corrales"){ const p=(x.corrales||[]).find(q=>norm(q.corral)===norm(pen)); return p&&p.items?p.items[k]:undefined; } return x.items?x.items[k]:undefined; };
+  const valIn=(x,pen,k)=>{ if(x.aud==="corrales"){ const p=(x.corrales||[]).find(q=>fxPenKey(q.corral)===fxPenKey(pen)); return p&&p.items?p.items[k]:undefined; } return x.items?x.items[k]:undefined; };
   if(a.aud==="corrales") (a.corrales||[]).forEach(p=>FX_PEN.forEach(([k,l])=>keys.push({pen:p.corral,k,l,where:fxPenLbl(p.corral),v:(p.items||{})[k]})));
   else FX_GENERAL.forEach(sec=>sec.items.forEach(([k,l])=>keys.push({pen:null,k,l,where:sec.title,v:(a.items||{})[k]})));
   keys.forEach(o=>{
@@ -3191,8 +3207,9 @@ function fxHallazgos(a){
 const fxCorrales = (E=estab()) => lotesE(E).filter(esCorral);
 const fxCabCorral = l => { const x=stockLote(l); return x ? x.actual : cabLote(l); };
 function fxNuevoCorral(n, mts){
+  n=String(n||"").trim(); if(/^\d+$/.test(n)) n="Corral "+n;   // en Oficina → Lotes y en el stock se lee "Corral 5", no "5"
   const E=estab(); E.lotes=(E.lotes||[]).slice();
-  if(E.lotes.some(x=>!x.borrado&&norm(x.nombre)===norm(n))) return false;
+  if(E.lotes.some(x=>!x.borrado&&fxPenKey(x.nombre)===fxPenKey(n)&&(esCorral(x)||norm(x.nombre)===norm(n)))) return false;
   const r={id:uid(), nombre:n, corral:true}; if(num(mts)!=null) r.mtsCom=num(mts);
   E.lotes.push(r); saveEstab(E); return true;
 }
@@ -3270,12 +3287,12 @@ function fxGuardar(){
   else r.corrales=f.corrales.filter(p=>Object.keys(p.items).length||num(p.animales)||num(p.mts)).map(p=>{ const o={corral:p.corral,items:{...p.items}}; if(num(p.animales)>0) o.animales=num(p.animales); if(num(p.mts)>0) o.mts=num(p.mts); return o; });
   if(f.aud==="corrales"){ // los metros de comedero corregidos en la recorrida quedan en el lote de corral
     const E=estab(); let cambio=false;
-    const L=(E.lotes||[]).map(l=>{ const p=f.corrales.find(q=>q.loteId===l.id||(esCorral(l)&&norm(q.corral)===norm(l.nombre))); if(p&&num(p.mts)!=null&&num(p.mts)!==num(l.mtsCom)){ cambio=true; return {...l, mtsCom:num(p.mts)}; } return l; });
+    const L=(E.lotes||[]).map(l=>{ const p=f.corrales.find(q=>q.loteId===l.id||(esCorral(l)&&fxPenKey(q.corral)===fxPenKey(l.nombre))); if(p&&num(p.mts)!=null&&num(p.mts)!==num(l.mtsCom)){ cambio=true; return {...l, mtsCom:num(p.mts)}; } return l; });
     if(cambio){ E.lotes=L; saveEstab(E); }
   }
   put(r); vibrar();
   fxLs.set(fxDraftKey(f.aud),null); FX.form=null; FX.detailId=r.id; FX.v="detalle"; render(); window.scrollTo(0,0);
-  toast(S.set.api?"Auditoría guardada. Se sube al servidor.":"Auditoría guardada en este celular.");
+  toast(S.set.api&&S.set.codigo?"Auditoría guardada. Se sube al servidor.":"Auditoría guardada en este celular. Se sube cuando cargues el código del campo.");
 }
 
 /* ----- pantallas ----- */
@@ -3408,9 +3425,9 @@ document.addEventListener("click", e=>{
   if(d.fxall!==undefined && FX.form){ const p=FX.form.corrales[+d.fxall]; FX_PEN.forEach(([k])=>p.items[k]=1); fxSaveDraft(); fxRerender(true); return; }
   if(d.fxrmpen!==undefined && FX.form){ if(!armar(b,"Tocá de nuevo para quitar")) return; FX.form.corrales.splice(+d.fxrmpen,1); FX.openPen=null; fxSaveDraft(); fxRerender(true); return; }
   if(d.fxaddpen && FX.form){ const inp=$("#fx-newpen"), n=(inp&&inp.value||"").trim(); if(!n) return;
-    if(FX.form.corrales.some(p=>norm(p.corral)===norm(n))){ toast("Ese corral ya está en la recorrida"); return; }
+    if(FX.form.corrales.some(p=>fxPenKey(p.corral)===fxPenKey(n))){ toast("Ese corral ya está en la recorrida"); return; }
     FX.form.corrales.push({corral:n,items:{}}); FX.openPen=FX.form.corrales.length-1; fxSaveDraft();
-    fxNuevoCorral(n); const lc=fxCorrales().find(l=>norm(l.nombre)===norm(n)); if(lc) FX.form.corrales[FX.form.corrales.length-1].loteId=lc.id;
+    fxNuevoCorral(n); const lc=fxCorrales().find(l=>fxPenKey(l.nombre)===fxPenKey(n)); if(lc) FX.form.corrales[FX.form.corrales.length-1].loteId=lc.id;
     fxRerender(true); return; }
   if(d.fxdiscard && FX.form){ if(!armar(b,"¿Seguro?")) return; const aud=FX.form.aud; FX.form=fxBlank(aud); fxLs.set(fxDraftKey(aud),null); fxRerender(); toast("Formulario vacío"); return; }
   if(d.fxsave){ fxGuardar(); return; }
@@ -3599,6 +3616,7 @@ document.addEventListener("change", e=>{
   if(d.catn||d.catv){ const E=estab(); E.cats=JSON.parse(JSON.stringify(catsE(E))); const c=E.cats.find(x=>x.id===(d.catn||d.catv)); if(c){ if(d.catn){ const v=t.value.trim(); if(v) c.nombre=v; } else c.vientre=t.checked; saveEstab(E); } render(); return; }
   if(d.lper){ S.loteP[d.lper]=t.value; render(); return; }
   if(d.estf){ const E=estab(); E[d.estf]=num(t.value); saveEstab(E); render(); return; }
+  if(d.estn){ const n=t.value.trim(); if(!n){ render(); return; } const E=estab(); E.nombre=n; saveEstab(E); render(); toast("Nombre guardado"); return; }
   if(d.potha!==undefined){ potGuardar(d.potha,t.value); S.potAbierto=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Hectáreas guardadas"); return; }
   if(d.meta){ const E=estab(); E.metas=E.metas||{}; const v=num(t.value); if(v==null) delete E.metas[d.meta]; else E.metas[d.meta]=v; saveEstab(E); S.metasAbiertas=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Meta guardada"); return; }
   if(d.planrodeo){ const E=estab(), tk=E.plan[Number(d.planrodeo)]; if(tk){ if(t.value) tk.rodeo=t.value; else delete tk.rodeo; saveEstab(E); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }

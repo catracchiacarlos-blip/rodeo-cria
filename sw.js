@@ -1,7 +1,7 @@
-// Rodeo de cría · APSAVET — guarda la app en el celular para que abra sin señal
+// Cría Feedlot · APSAVET — guarda la app en el celular para que abra sin señal
 // Abre siempre al instante desde la copia guardada y, si hay señal, baja la versión nueva
 // en segundo plano (se ve la próxima vez que se abre).
-const VERSION = "rc-v72";
+const VERSION = "rc-v73";
 const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./lib/jspdf.umd.min.js", "./lib/jspdf.plugin.autotable.min.js"];
 
 self.addEventListener("install", e => {
@@ -10,7 +10,7 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => k.startsWith("rc-") && k !== VERSION)  /* solo las copias de esta app: las otras carpetas tienen las suyas */.map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -25,7 +25,7 @@ function deLaRed(req, ms) {
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return; // el servidor de datos va siempre por la red
-  if (url.pathname.includes("/feedlot/")) return; // Cría Feedlot (carpeta feedlot/) tiene su propia copia guardada
+  if (url.pathname.includes("/feedlot/") || url.pathname.includes("/cria-original/")) return; // carpetas con su propia copia guardada
 
   const esPagina = req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html");
   const clave = esPagina ? "./index.html" : req;

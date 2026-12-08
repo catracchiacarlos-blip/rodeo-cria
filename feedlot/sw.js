@@ -1,7 +1,7 @@
 // Cría Feedlot · APSAVET — guarda la app en el celular para que abra sin señal
 // Abre siempre al instante desde la copia guardada y, si hay señal, baja la versión nueva
 // en segundo plano (se ve la próxima vez que se abre).
-const VERSION = "cf-v1";
+const VERSION = "cf-v2";
 const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./lib/jspdf.umd.min.js", "./lib/jspdf.plugin.autotable.min.js"];
 
 self.addEventListener("install", e => {
@@ -10,7 +10,7 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => k.startsWith("cf-") && k !== VERSION)  /* solo las copias de esta app: las otras carpetas tienen las suyas */.map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
