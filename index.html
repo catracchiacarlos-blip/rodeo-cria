@@ -298,7 +298,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v73";
+const APP_VER = "rc-v74";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -432,28 +432,49 @@ function potrerosCard(){
   const aca=n=>lotesE(E).filter(l=>norm(ubicLote(l).potrero||"")===norm(n)).map(l=>l.nombre);
   return `<details class="card" ${S.potAbierto?"open":""}><summary>Potreros y hectáreas <span class="small muted">· ${conHa} de ${P.length} con ha</span></summary>
     <p class="small muted">Las hectáreas de cada potrero se usan para la carga (cab/ha y EV/ha) en la vista Por potrero y en el Stock.</p>
-    ${P.length?`<div class="list">${P.map(n=>{ const r=potRec(n,E), L=aca(n); return `<div class="item"><span class="grow"><b>Potrero ${esc(n)}</b><span class="small muted" style="display:block">${L.length?"Hoy: "+esc(L.join(", ")):"Sin lotes hoy"}</span></span><label class="small" style="display:flex;gap:4px;align-items:center;white-space:nowrap">ha <input type="text" inputmode="decimal" autocomplete="off" data-potha="${esc(n)}" value="${r&&r.ha!=null?String(r.ha).replace(".",","):""}" style="width:84px;min-height:40px;padding:6px"></label>${r&&!L.length?`<button class="chip bad" data-potdel="${esc(n)}">Quitar</button>`:""}</div>`; }).join("")}</div>`:`<p class="muted">Todavía no hay potreros. Se agregan solos al poner el potrero en un lote, o cargalos acá.</p>`}
+    ${P.length?`<div class="list">${P.map(n=>{ const r=potRec(n,E), L=aca(n); return `<div class="item"><span class="grow"><b>Potrero ${esc(n)}</b><span class="small muted" style="display:block">${L.length?"Hoy: "+esc(L.join(", ")):"Sin lotes hoy"}</span>${hayCampos(E)?`<span style="display:block;margin-top:4px">${selCampoPot(n,E)}</span>`:""}</span><label class="small" style="display:flex;gap:4px;align-items:center;white-space:nowrap">ha <input type="text" inputmode="decimal" autocomplete="off" data-potha="${esc(n)}" value="${r&&r.ha!=null?String(r.ha).replace(".",","):""}" style="width:84px;min-height:40px;padding:6px"></label>${r&&!L.length?`<button class="chip bad" data-potdel="${esc(n)}">Quitar</button>`:""}</div>`; }).join("")}</div>`:`<p class="muted">Todavía no hay potreros. Se agregan solos al poner el potrero en un lote, o cargalos acá.</p>`}
     <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="pot-nuevo" placeholder="Potrero nuevo (ej. 7)"><input type="text" inputmode="decimal" id="pot-nuevo-ha" placeholder="ha" style="width:84px"><button class="btn" data-potadd="1">Agregar</button></div>
   </details>`;
 }
-function potGuardar(n,ha){ const E=estab(); n=String(n||"").trim(); if(!n) return; E.potreros=(E.potreros||[]).slice(); const id=potId(n), i=E.potreros.findIndex(x=>x.id===id), r={id,nombre:n,ha:num(ha)}; if(i>=0) E.potreros[i]=r; else E.potreros.push(r); saveEstab(E); }
+function potGuardar(n,ha){ const E=estab(); n=String(n||"").trim(); if(!n) return; E.potreros=(E.potreros||[]).slice(); const id=potId(n), i=E.potreros.findIndex(x=>x.id===id), r={...(i>=0?E.potreros[i]:{}),id,nombre:n,ha:num(ha)}; if(i>=0) E.potreros[i]=r; else E.potreros.push(r); saveEstab(E); }
+/* pedido de Carlos (08/12/2026): una misma empresa (establecimiento) puede tener dos o más campos.
+   Los campos se cargan en Oficina → Campos y cada potrero se asigna a su campo. Se guardan en E.campos [{id,nombre}]
+   y el potrero guarda campo:<id>. El stock, los índices y las claves siguen siendo de la empresa; los campos agrupan y filtran. */
+const camposE = (E=estab()) => (E.campos||[]).filter(c=>!c.borrado);
+const hayCampos = (E=estab()) => camposE(E).length>0;
+const campoDePot = (n,E=estab()) => { const r=potRec(n,E); return r&&r.campo ? camposE(E).find(c=>c.id===r.campo)||null : null; };
+const campoIdx = (n,E=estab()) => { const c=campoDePot(n,E); return c ? camposE(E).indexOf(c) : 9999; };
+const verCampo = () => { const v=S.set.verCampo||""; return v && (v==="~"||camposE().some(c=>c.id===v)) ? v : ""; };
+const enCampoSel = (p,E=estab()) => { const v=verCampo(); if(!v) return true; const c=p?campoDePot(p,E):null; return v==="~" ? !c : !!c && c.id===v; };
+function potCampoGuardar(n,cid){ const E=estab(); n=String(n||"").trim(); if(!n) return; E.potreros=(E.potreros||[]).slice(); const id=potId(n), i=E.potreros.findIndex(x=>x.id===id);
+  const r={...(i>=0?E.potreros[i]:{id,nombre:n,ha:null})}; if(cid) r.campo=cid; else delete r.campo; if(i>=0) E.potreros[i]=r; else E.potreros.push(r); saveEstab(E); }
+const selCampoPot = (n,E=estab()) => { const c=campoDePot(n,E); return `<select data-potcampo="${esc(n)}" style="min-height:40px;padding:6px;max-width:150px"><option value="">Sin campo</option>${camposE(E).map(x=>`<option value="${esc(x.id)}" ${c&&c.id===x.id?"selected":""}>${esc(x.nombre)}</option>`).join("")}</select>`; };
+const filtroCampos = () => { const E=estab(), C=camposE(E); if(!C.length) return ""; const v=verCampo(), sinC=potrerosE(E).some(n=>!campoDePot(n,E));
+  const b=(id,l)=>`<button type="button" data-vercampo="${esc(id)}" aria-pressed="${v===id}">${esc(l)}</button>`;
+  return `<div class="seg" style="margin:0 0 10px;flex-wrap:wrap">${b("","Todos los campos")}${C.map(c=>b(c.id,c.nombre)).join("")}${sinC?b("~","Sin campo"):""}</div>`; };
+const campoHead = c => `<div style="margin:16px 0 2px;padding:6px 10px;border-radius:8px;background:var(--soft,rgba(0,0,0,.05));font-weight:700">${c?"Campo "+esc(c.nombre):"Sin campo asignado"}</div>`;
 const verPot = () => S.set.verPot!=="lote";   // por defecto se ve por potrero
-const vistaLotes = () => `<div class="seg" style="margin:0 0 10px"><button type="button" data-verpot="lote" aria-pressed="${!verPot()}">Por lote</button><button type="button" data-verpot="potrero" aria-pressed="${verPot()}">Por potrero</button></div>`;
+const vistaLotes = () => filtroCampos()+`<div class="seg" style="margin:0 0 10px"><button type="button" data-verpot="lote" aria-pressed="${!verPot()}">Por lote</button><button type="button" data-verpot="potrero" aria-pressed="${verPot()}">Por potrero</button></div>`;
 function potHead(g,Ls){ const cab=Ls.reduce((a,l)=>{ const x=stockLote(l); return a+(x?x.actual:cabLote(l)); },0), ev=Ls.reduce((a,l)=>a+evLote(l),0);
   return `<div class="lbl" style="margin:12px 0 4px;color:var(--ink,inherit)">${esc(potNom(g))} <span class="small muted" style="text-transform:none;letter-spacing:0;font-weight:400">· ${Ls.length} lote${Ls.length===1?"":"s"} · ${f0(cab)} cab · ${f1(ev)} EV${cargaPotTxt(g,cab,ev)}</span></div>`; }
 /* lista de lotes: plana o agrupada por potrero */
 function listaLotes(L,itemFn,oficina){
-  if(!verPot()) return `<div class="list">${L.map(itemFn).join("")}</div>`;
-  const G=gruposPotrero(L,l=>l), k=stockCalc(), P=stockPotrero(k);
+  if(!verPot()){ const Lf=L.filter(l=>enCampoSel(ubicLote(l).potrero)); return Lf.length?`<div class="list">${Lf.map(itemFn).join("")}</div>`:`<p class="muted">No hay lotes en este campo.</p>`; }
+  const G0=gruposPotrero(L,l=>l), k=stockCalc(), P=stockPotrero(k), G=G0;
   P.filas.forEach(f=>{ if(!f.g.sin&&!G.some(g=>!g.sin&&norm(g.p)===norm(f.g.p))) G.push({p:f.g.p,sin:false,items:[]}); });
   potrerosE().forEach(n=>{ if(!G.some(g=>!g.sin&&norm(g.p)===norm(n))) G.push({p:n,sin:false,items:[]}); });   // potreros sin animales también
-  G.sort((a,b)=>(a.sin-b.sin)||a.p.localeCompare(b.p,"es",{numeric:true}));
+  const ECp=estab(), multi=hayCampos(ECp);
+  G.sort((a,b)=>(a.sin-b.sin)||(multi?campoIdx(a.p,ECp)-campoIdx(b.p,ECp):0)||a.p.localeCompare(b.p,"es",{numeric:true}));
+  for(let i=G.length-1;i>=0;i--) if(!enCampoSel(G[i].sin?"":G[i].p,ECp)) G.splice(i,1);
+  if(!G.length) return `<p class="muted">No hay potreros en este campo. Asignalos en Oficina → Campos.</p>`;
+  let campoAnt;
   const pf=g=>P.filas.find(f=>f.g.sin===g.sin&&norm(f.g.p)===norm(g.p));
   const cats=catsE();
   const partes=g=>{ const f=pf(g); if(!f) return []; return f.items.filter(it=>!g.items.some(l=>l.id===it.x.l.id)&&it.v.some(Boolean)).map(it=>{ const d=P.cols.map((r,i)=>it.v[i]?`${f0(it.v[i])} ${r.c.nombre.toLowerCase()}`:"").filter(Boolean).join(", ");
     return `<div class="item"><span class="grow"><b>${esc(it.x.l.nombre)}</b> <span class="small muted">· parte del lote</span><span class="small" style="display:block">${d}</span><span class="small muted" style="display:block">El resto del lote está ${it.x._u.potrero?"en el potrero "+esc(it.x._u.potrero):"sin potrero"}</span></span></div>`; }); };
   return G.map(g=>{ const f=pf(g), ex=partes(g);
-    const head=f?potHeadN(g,f.tot,f.ev,f.n):potHead(g,g.items);
+    let ch=""; if(multi){ const c=g.sin?null:campoDePot(g.p,ECp), cid=c?c.id:"~"; if(cid!==campoAnt){ campoAnt=cid; ch=g.sin?"":campoHead(c); } }
+    const head=ch+(f?potHeadN(g,f.tot,f.ev,f.n):potHead(g,g.items));
     const fuera=l=>{ const x=k.lotes.find(y=>y.l.id===l.id); if(!x||!x.frag) return ""; const o=Object.entries(x.frag).filter(([kk,c])=>kk!==norm(g.p)&&Object.values(c).some(v=>v>0)); if(!o.length) return "";
       return `<div class="item"><span class="grow small muted">De ${esc(l.nombre)}, ${o.map(([kk,c])=>`${f0(Object.values(c).reduce((a,v)=>a+v,0))} están en el potrero ${esc((k.potNom||{})[kk]||kk)}`).join("; ")}</span></div>`; };
     return head+(g.items.length||ex.length?`<div class="list">${g.items.map(l=>itemFn(l)+fuera(l)).join("")}${ex.join("")}</div>`:`<div class="item"><span class="grow small muted">Sin animales</span>${oficina?`<button class="chip" data-lnewpot="${esc(g.p)}">Agregar lote</button>`:""}</div>`); }).join("");
@@ -553,7 +574,7 @@ function mezclarCfg(base, local, server){
   new Set([...Object.keys(local),...Object.keys(base)]).forEach(k=>{
     if(k==="actualizadoLocal"||k==="actualizado") return;
     if(jss(local[k])===jss(base[k])) return;            // este equipo no lo cambió: queda lo del servidor
-    if(["lotes","pajuelas","inseminadores","potreros"].includes(k) && Array.isArray(local[k])){ out[k]=mezclarLista(base[k],local[k],server[k]); return; }
+    if(["lotes","pajuelas","inseminadores","potreros","campos"].includes(k) && Array.isArray(local[k])){ out[k]=mezclarLista(base[k],local[k],server[k]); return; }
     if(local[k]===undefined) delete out[k]; else out[k]=local[k];
   });
   out.actualizadoLocal=local.actualizadoLocal;
@@ -1082,7 +1103,7 @@ const SECC = [["campo","Campo"],["manga","Manga"],["feedlot","Feedlot"],["oficin
 const HOJAS = {
   campo:[["parto","Parto"],["muerte","Muerte"],["lote","Recorrida y novedades"],["pedido","Pedidos"],["instal","Bebidas y molino"],["hacienda","Entradas y salidas"]],
   manga:[["tacto","Tacto"],["ia","Inseminación"],["cc","Condición corporal"],["destete","Destete"],["pesada","Pesada"],["toro","Toros"],["entore","Entore"],["sanidad","Sanidad"]],
-  oficina:[["resumen","Resumen"],["lotes","Lotes"],["indicadores","Indicadores"],["indices","Índices"],["calendario","Calendario"],["datos","Datos"],["ajustes","Ajustes"]],
+  oficina:[["resumen","Resumen"],["campos","Campos"],["lotes","Lotes"],["indicadores","Indicadores"],["indices","Índices"],["calendario","Calendario"],["datos","Datos"],["ajustes","Ajustes"]],
   consultas:[["consultas","Consultas"]],
   feedlot:[["auditorias","Auditorías"],["corrales","Corrales"]]
 };
@@ -1380,8 +1401,27 @@ function renderOficina(){
   const volver = (S.sub!=="resumen" && !(S.sub==="lotes" && S.loteEd)) ? `<button class="back" data-subback="1">← Volver</button>` : "";
   const head=`${volver}${banners()}<div class="subtabs">${tabs.map(([k,l])=>`<button data-sub="${k}" aria-current="${S.sub===k?"page":"false"}">${l}${hojaAbierta("oficina",k)?"":" 🔒"}</button>`).join("")}</div>`;
   if(!hojaAbierta("oficina",S.sub)) return head+renderLock("oficina",S.sub);
-  const b = S.sub==="lotes"?renderLotes(): S.sub==="indices"?renderIndices(): S.sub==="indicadores"?renderIndicadores(): S.sub==="calendario"?renderCalendario(): S.sub==="datos"?renderDatos(): S.sub==="ajustes"?renderAjustes(): renderResumen();
+  const b = S.sub==="campos"?renderCamposEmp(): S.sub==="lotes"?renderLotes(): S.sub==="indices"?renderIndices(): S.sub==="indicadores"?renderIndicadores(): S.sub==="calendario"?renderCalendario(): S.sub==="datos"?renderDatos(): S.sub==="ajustes"?renderAjustes(): renderResumen();
   return head+b;
+}
+
+/* ----- Oficina → Campos: los campos de la empresa y sus potreros ----- */
+function camposResumen(E=estab()){
+  const k=stockCalc(E), P=stockPotrero(k), C=camposE(E), out=C.map(c=>({c,pots:[],ha:0,cab:0,ev:0,lotes:new Set()})), sin={c:null,pots:[],ha:0,cab:0,ev:0,lotes:new Set()};
+  potrerosE(E).forEach(n=>{ const c=campoDePot(n,E), o=c?out.find(x=>x.c.id===c.id):sin; o.pots.push(n); o.ha+=potHa(n,E)||0; });
+  P.filas.forEach(f=>{ if(f.g.sin) return; const c=campoDePot(f.g.p,E), o=c?out.find(x=>x.c.id===c.id):sin; o.cab+=f.tot; o.ev+=f.ev; f.lotes.forEach(x=>x&&o.lotes.add(x)); });
+  const sp=P.filas.find(f=>f.g.sin); return {out,sin,sinPot:sp?sp.tot:0};
+}
+function renderCamposEmp(){
+  const E=estab(), C=camposE(E), P=potrerosE(E), R=camposResumen(E);
+  const fila=o=>`<div class="item"><span class="grow"><b>${o.c?esc(o.c.nombre):"Sin campo asignado"}</b><span class="small muted" style="display:block">${o.pots.length} potrero${o.pots.length===1?"":"s"}${o.ha?" · "+f1(o.ha)+" ha":""} · ${f0(o.cab)} cab · ${f1(o.ev)} EV${o.ha?" · "+f1(o.cab/o.ha)+" cab/ha · "+f1(o.ev/o.ha)+" EV/ha":""}</span>${o.pots.length?`<span class="small" style="display:block">Potreros: ${o.pots.map(esc).join(", ")}</span>`:""}</span>${o.c?`<button class="chip" data-campoed="${esc(o.c.id)}">Cambiar nombre</button>${o.pots.length?"":`<button class="chip bad" data-campodel="${esc(o.c.id)}">Quitar</button>`}`:""}</div>`;
+  return `<h2>Campos de ${esc(E.nombre)}</h2>
+  <div class="card"><p class="small muted" style="margin-top:0">${esc(E.nombre)} es la empresa. Si tiene más de un campo, cargalos acá y asigná cada potrero a su campo. El stock, los índices y los usuarios siguen siendo de toda la empresa; en Lotes y en el Stock se ve todo separado por campo.</p>
+    ${C.length?`<div class="list">${R.out.map(fila).join("")}${R.sin.pots.length?fila(R.sin):""}</div>${R.sinPot?`<p class="small muted">Además hay ${f0(R.sinPot)} cabezas en lotes sin potrero.</p>`:""}`:`<p class="muted">Todavía no hay campos cargados: todo cuenta como un solo campo. Agregá el primero (por ejemplo el campo principal) y después el segundo.</p>`}
+    <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="campo-nuevo" placeholder="Nombre del campo (ej. La Esperanza)" autocomplete="off"><button class="btn solid" data-campoadd="1">Agregar campo</button></div></div>
+  ${C.length?`<div class="card"><h3 style="margin-top:0">Potreros de cada campo</h3>
+    ${P.length?`<div class="list">${P.map(n=>`<div class="item"><span class="grow"><b>Potrero ${esc(n)}</b>${potHa(n,E)?`<span class="small muted"> · ${f1(potHa(n,E))} ha</span>`:""}</span>${selCampoPot(n,E)}</div>`).join("")}</div>
+    <p class="small muted" style="margin-bottom:0">Los potreros nuevos se agregan en Oficina → Lotes → Potreros y hectáreas; ahí también se elige el campo.</p>`:`<p class="muted" style="margin:0">Todavía no hay potreros. Cargalos en Oficina → Lotes → Potreros y hectáreas.</p>`}</div>`:""}`;
 }
 
 /* ----- intérprete de preguntas escritas ----- */
@@ -1566,10 +1606,14 @@ function stockCard(){
       ${k.lotes.map(x=>`<tr><td>${esc(x.l.nombre)}</td><td>${f0(x.conteo)}${x.l.stockTs?`<br><span class="small muted">(${fmtD(x.l.stockTs.slice(0,10))})</span>`:(x.l.id?`<br><span class="small muted">(sin fecha)</span>`:"")}</td><td><b>${f0(x.actual)}</b></td><td>${x.mas?"+"+f0(x.mas):""}</td><td>${x.menos?"−"+f0(x.menos):""}</td></tr>`).join("")}
     </tbody></table></div>
     ${(()=>{ const P=stockPotrero(k); return `<div class="lbl" style="margin:12px 0 4px">Por potrero (cabezas actuales)</div>${P.filas.some(f=>!f.g.sin&&!f.ha)?`<p class="small muted" style="margin:0 0 4px">Para ver la carga, cargá las ha en Oficina → Lotes → Potreros y hectáreas.</p>`:""}
-    <div class="scroll"><table><thead><tr><th>Potrero</th><th>Lotes</th>${P.cols.map(r=>`<th>${esc(r.c.nombre)}</th>`).join("")}<th>Total</th><th>Ha</th><th>Cab/ha</th><th>EV/ha</th></tr></thead><tbody>
-      ${P.filas.map(f=>`<tr><td>${esc(f.g.sin?"Sin potrero":f.g.p)}</td><td class="small">${esc(f.lotes.join(", "))}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.tot)}</b></td><td>${f.ha?f1(f.ha):""}</td><td>${f.ha?f1(f.tot/f.ha):""}</td><td>${f.ha?f1(f.ev/f.ha):""}</td></tr>`).join("")}
-      <tr><td><b>Total</b></td><td></td>${P.cols.map(r=>`<td><b>${f0(r.actual)}</b></td>`).join("")}<td><b>${f0(k.tot)}</b></td><td></td><td></td><td></td></tr>
-    </tbody></table></div>`; })()}
+    <div class="scroll"><table><thead><tr>${hayCampos(E)?"<th>Campo</th>":""}<th>Potrero</th><th>Lotes</th>${P.cols.map(r=>`<th>${esc(r.c.nombre)}</th>`).join("")}<th>Total</th><th>Ha</th><th>Cab/ha</th><th>EV/ha</th></tr></thead><tbody>
+      ${(hayCampos(E)?P.filas.slice().sort((a,b)=>(a.g.sin-b.g.sin)||campoIdx(a.g.p,E)-campoIdx(b.g.p,E)):P.filas).map(f=>`<tr>${hayCampos(E)?`<td>${f.g.sin?"":esc((campoDePot(f.g.p,E)||{}).nombre||"Sin campo")}</td>`:""}<td>${esc(f.g.sin?"Sin potrero":f.g.p)}</td><td class="small">${esc(f.lotes.join(", "))}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.tot)}</b></td><td>${f.ha?f1(f.ha):""}</td><td>${f.ha?f1(f.tot/f.ha):""}</td><td>${f.ha?f1(f.ev/f.ha):""}</td></tr>`).join("")}
+      <tr><td><b>Total</b></td>${hayCampos(E)?"<td></td>":""}<td></td>${P.cols.map(r=>`<td><b>${f0(r.actual)}</b></td>`).join("")}<td><b>${f0(k.tot)}</b></td><td></td><td></td><td></td></tr>
+    </tbody></table></div>
+    ${hayCampos(E)?(()=>{ const R=camposResumen(E), fs=[...R.out,...(R.sin.pots.length||R.sin.cab?[R.sin]:[])]; return `<div class="lbl" style="margin:12px 0 4px">Por campo</div>
+    <div class="scroll"><table><thead><tr><th>Campo</th><th>Potreros</th><th>Cabezas</th><th>EV</th><th>Ha</th><th>Cab/ha</th><th>EV/ha</th></tr></thead><tbody>
+      ${fs.map(o=>`<tr><td>${o.c?esc(o.c.nombre):"Sin campo"}</td><td>${o.pots.length}</td><td><b>${f0(o.cab)}</b></td><td>${f1(o.ev)}</td><td>${o.ha?f1(o.ha):""}</td><td>${o.ha?f1(o.cab/o.ha):""}</td><td>${o.ha?f1(o.ev/o.ha):""}</td></tr>`).join("")}
+    </tbody></table></div>`; })():""}`; })()}
     ${(()=>{ const M=stockMatriz(k); if(!M.cols.length) return ""; return `<div class="lbl" style="margin:12px 0 4px">Por lote y categoría (cabezas actuales)</div>
     <div class="scroll"><table><thead><tr><th>Lote</th>${M.cols.map(r=>`<th>${esc(r.c.nombre)}</th>`).join("")}<th>Total</th></tr></thead><tbody>
       ${M.filas.map(f=>`<tr><td>${esc(f.x.l.nombre)}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.x.actual)}</b></td></tr>`).join("")}
@@ -3550,6 +3594,10 @@ document.addEventListener("click", e=>{
   if(d.lkback){ S.lockH=null; render(); return; }
   if(d.potadd){ const n=$("#pot-nuevo").value.trim(); if(!n) return toast("Poné el nombre del potrero"); potGuardar(n,$("#pot-nuevo-ha").value); S.potAbierto=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Potrero agregado"); return; }
   if(d.potdel){ const E=estab(); E.potreros=(E.potreros||[]).filter(x=>x.id!==potId(d.potdel)); saveEstab(E); S.potAbierto=true; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+  if(d.vercampo!==undefined){ S.set.verCampo=d.vercampo; persist(); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+  if(d.campoadd){ const n=$("#campo-nuevo").value.trim(); if(!n) return toast("Poné el nombre del campo"); const E=estab(); if(camposE(E).some(c=>norm(c.nombre)===norm(n))) return toast("Ese campo ya está"); E.campos=(E.campos||[]).slice(); E.campos.push({id:"c-"+Date.now().toString(36),nombre:n}); saveEstab(E); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Campo agregado"); return; }
+  if(d.campoed){ const E=estab(), c=camposE(E).find(x=>x.id===d.campoed); if(!c) return; const n=(prompt("Nombre del campo",c.nombre)||"").trim(); if(!n||n===c.nombre) return; E.campos=(E.campos||[]).map(x=>x.id===c.id?{...x,nombre:n}:x); saveEstab(E); render(); toast("Nombre guardado"); return; }
+  if(d.campodel){ const E=estab(); E.campos=(E.campos||[]).filter(x=>x.id!==d.campodel); E.potreros=(E.potreros||[]).map(x=>{ if(x.campo!==d.campodel) return x; const y={...x}; delete y.campo; return y; }); if(S.set.verCampo===d.campodel){ S.set.verCampo=""; persist(); } saveEstab(E); render(); toast("Campo quitado"); return; }
   if(d.verpot){ S.set.verPot=d.verpot; persist(); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.set!==undefined){
     const k=d.set, v=d.v;
@@ -3676,6 +3724,7 @@ document.addEventListener("change", e=>{
   if(d.lper){ S.loteP[d.lper]=t.value; render(); return; }
   if(d.estf){ const E=estab(); E[d.estf]=num(t.value); saveEstab(E); render(); return; }
   if(d.estn){ const n=t.value.trim(); if(!n){ t.value=estab().nombre||""; return; } const E=estab(); E.nombre=n; saveEstab(E); $("#h-sub").textContent=`${E.nombre} · ${S.set.operario||"APSAVET"}`; toast("Nombre guardado"); return; }   // sin redibujar: el toque siguiente (por ejemplo Agregar lote) no se pierde
+  if(d.potcampo!==undefined){ potCampoGuardar(d.potcampo,t.value); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Campo del potrero guardado"); return; }
   if(d.potha!==undefined){ potGuardar(d.potha,t.value); S.potAbierto=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Hectáreas guardadas"); return; }
   if(d.meta){ const E=estab(); E.metas=E.metas||{}; const v=num(t.value); if(v==null) delete E.metas[d.meta]; else E.metas[d.meta]=v; saveEstab(E); S.metasAbiertas=true; const y=window.scrollY; render(); window.scrollTo(0,y); toast("Meta guardada"); return; }
   if(d.planrodeo){ const E=estab(), tk=E.plan[Number(d.planrodeo)]; if(tk){ if(t.value) tk.rodeo=t.value; else delete tk.rodeo; saveEstab(E); const y=window.scrollY; render(); window.scrollTo(0,y); } return; }
