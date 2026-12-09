@@ -305,7 +305,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v118";
+const APP_VER = "rc-v119";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1487,12 +1487,16 @@ function rowEv(e){
   const pend=S.outbox[e.id];
   return `<div class="item"><span class="grow"><b>${t}${e.potrero?` <span class="small muted">· ${esc(e.potrero)}</span>`:""}</b><span class="small muted">${esc(d)}</span></span><span class="small muted" style="text-align:right">${fmtDT(e.fecha).slice(-5)}${pend?`<br><span class="chip warn">sin subir</span>`:""}</span>${e.tipo==="recuento"?`<button class="chip bad" data-del="${e.id}">Quitar</button>`:`<button class="chip" data-edit="${e.id}">Editar</button>`}${e.tipo==="hacienda"&&e.mov==="lote"?`<button class="chip bad" data-del="${e.id}">Borrar</button>`:""}</div>`;
 }
+/* 09/12/2026: dónde pasó (corral, lote o potrero) al comienzo de muertes y tratamientos */
+function dondeEv(e){ const ids=(e.loteIds&&e.loteIds.length?e.loteIds:(e.loteId?[e.loteId]:[])), Ls=ids.map(loteById).filter(Boolean);
+  const lt=Ls.length?Ls.map(l=>(esCorral(l)?(/^\d+$/.test(l.nombre)?"Corral ":""):"Lote ")+l.nombre).join(", "):(e.lote?"Lote "+e.lote:"");
+  return lt?lt+" · ":(e.potrero?"Potrero "+e.potrero+" · ":""); }   /* el potrero, si hay lote, ya va en el título */
 function detEv(e){
   let d="";
   if(e.tipo==="parto") d=`Madre ${e.madre?fmtEID(e.madre):"sin ident."} · ${e.sexo||"?"} · ${e.estado}${e.peso?" · "+e.peso+" kg":""}`;
   else if(e.tipo==="tacto") d=`${e.animal?fmtEID(e.animal):"s/i"} · ${e.resultado}`;
-  else if(e.tipo==="muerte") d=`${num(e.cabezas)>1?num(e.cabezas)+" × ":""}${e.categoria||""} ${e.animal?fmtEID(e.animal):""} · ${e.causa||"sin causa"}`;
-  else if(e.tipo==="tratamiento") d=`${num(e.cabezas)>1?num(e.cabezas)+" × ":""}${e.categoria||""} ${e.animal?fmtEID(e.animal):""} · ${e.causa||"sin enfermedad"}${e.producto?" · "+e.producto:""}`;
+  else if(e.tipo==="muerte") d=dondeEv(e)+`${num(e.cabezas)>1?num(e.cabezas)+" × ":""}${e.categoria||""} ${e.animal?fmtEID(e.animal):""} · ${e.causa||"sin causa"}`;
+  else if(e.tipo==="tratamiento") d=dondeEv(e)+`${num(e.cabezas)>1?num(e.cabezas)+" × ":""}${e.categoria||""} ${e.animal?fmtEID(e.animal):""} · ${e.causa||"sin enfermedad"}${e.producto?" · "+e.producto:""}`;
   else if(e.tipo==="sanidad") d=`${e.detalle||""}${e.cantidad?" · "+e.cantidad+" animales":""}`;
   else if(e.tipo==="toro") d=`${fmtEID(e.animal)} · ${e.resultado}`;
   else if(e.tipo==="lote") d=`${e.lote||""} · ${({ingreso:"entrada",egreso:"salida",parcela:"cambio de parcela"})[e.movimiento]||"control"}${e.desdePotrero?" (viene del potrero "+e.desdePotrero+")":""}${e.haciaPotrero?" (va al potrero "+e.haciaPotrero+")":""}${e.parcelaAnt&&e.movimiento==="parcela"?" · parcela "+e.parcelaAnt+" →":""}${e.parcela?" · parcela "+e.parcela+(num(e.haParcela)?" ("+f1(num(e.haParcela))+" ha)":""):""}${e.pastura?" · pastura "+e.pastura:""}${e.remanente?" · rem. "+e.remanente:""}${e.aguada?" · aguada "+e.aguada:""}${e.categoria?" · "+e.categoria:""}${e.obs?" · "+e.obs.slice(0,50):""}`;
