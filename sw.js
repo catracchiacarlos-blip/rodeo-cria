@@ -1,7 +1,7 @@
 // Cría Feedlot · APSAVET — guarda la app en el celular para que abra sin señal
 // Abre siempre al instante desde la copia guardada y, si hay señal, baja la versión nueva
 // en segundo plano (se ve la próxima vez que se abre).
-const VERSION = "rc-v91";
+const VERSION = "rc-v92";
 const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./lib/jspdf.umd.min.js", "./lib/jspdf.plugin.autotable.min.js"];
 
 self.addEventListener("install", e => {

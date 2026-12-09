@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v91";
+const APP_VER = "rc-v92";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -384,10 +384,21 @@ const fLoteIds = f => f.loteIds&&f.loteIds.length ? f.loteIds.filter(loteById) :
 /* pedido de Carlos (08/12/2026): terneros y terneras por separado. "terneros" era la categoría mezclada de antes:
    se sigue contando, pero en formularios solo aparece si algún lote todavía la tiene cargada. */
 const TERN_NUEVAS = [{id:"ternM",nombre:"Terneros machos",ev:0.4},{id:"ternH",nombre:"Terneras hembras",ev:0.4}];
-const catsE = (E=estab()) => { if(!(E.cats&&E.cats.length)) return CATS_BASE; if(E.cats.some(c=>c.id==="ternM")) return E.cats;
+/* categorías de feedlot (pedido de Carlos, 09/12/2026): están en todos los campos pero se ofrecen solo en corrales / feedlot */
+const CATS_FEED = [{id:"fTernM",nombre:"Terneros de recría",ev:0.5,feedlot:true},{id:"fTernH",nombre:"Terneras de recría",ev:0.5,feedlot:true},{id:"novillitos",nombre:"Novillitos",ev:0.7,feedlot:true},{id:"novillos",nombre:"Novillos",ev:0.8,feedlot:true},{id:"vaqEng",nombre:"Vaquillonas de engorde",ev:0.7,feedlot:true},{id:"vacaEng",nombre:"Vacas de engorde",ev:0.85,feedlot:true}];
+const conFeed = L => { const ids=new Set(L.map(c=>c.id)), add=CATS_FEED.filter(c=>!ids.has(c.id)); return add.length?[...L,...add]:L; };
+const catsE0 = (E=estab()) => { if(!(E.cats&&E.cats.length)) return CATS_BASE; if(E.cats.some(c=>c.id==="ternM")) return E.cats;
   const i=E.cats.findIndex(c=>c.id==="terneros"), out=E.cats.slice(); out.splice(i>=0?i:out.length,0,...TERN_NUEVAS); return out; };
+let _catsMemo={k:null,v:null};
+const catsE = (E=estab()) => { const b=catsE0(E); if(_catsMemo.k!==b) _catsMemo={k:b,v:conFeed(b)}; return _catsMemo.v; };
 const ternViejo = (E=estab()) => lotesE(E).some(l=>num((l.comp||{}).terneros));
-const catsVis = (E=estab(), l) => catsE(E).filter(c=>c.id!=="terneros" || (l ? num((l.comp||{}).terneros) : ternViejo(E)));
+/* ctx "feedlot": categorías de feedlot y de rechazo; ctx "cria": las de cría. Siempre aparece la que el lote ya tiene cargada. */
+const catsVis = (E=estab(), l, ctx) => catsE(E).filter(c=>{ const tiene=l&&num((l.comp||{})[c.id]);
+  if(c.id==="terneros" && !(l ? tiene : ternViejo(E))) return false;
+  if(tiene) return true;
+  if(ctx==="feedlot") return !!c.feedlot || CATS_RECH.includes(c.id);
+  if(ctx==="cria") return !c.feedlot;
+  return true; }).sort((a,b)=>ctx==="feedlot"?(!!b.feedlot)-(!!a.feedlot):0);
 const sumCats = (l,fn) => catsE().filter(fn).reduce((a,c)=>a+(num((l.comp||{})[c.id])||0),0);
 const cabLote = l => sumCats(l,()=>true);
 const catEv = c => { const v=num(c.ev); if(v!=null) return v; const b=CATS_BASE.find(x=>x.id===c.id); return b?b.ev:1; };
@@ -762,7 +773,7 @@ function masDatos(f){
 }
 /* categorías de muerte y tratamiento (09/12/2026: se suman novillo y ternera). "Ternera" se guarda como ternero hembra
    y "Ternero" como ternero macho, así siguen andando el stock (terneros / terneras) y los índices de mortandad de terneros. */
-const CATS_MT = [["vaca","Vaca"],["vaquillona","Vaquillona"],["novillo","Novillo"],["ternero","Ternero"],["ternera","Ternera"],["toro","Toro"]];
+const CATS_MT = [["vaca","Vaca"],["vaquillona","Vaquillona"],["novillito","Novillito"],["novillo","Novillo"],["ternero","Ternero"],["ternera","Ternera"],["toro","Toro"]];
 function catMT(f){ if(!f.categoria) f.categoria="ternero"; if(f.categoria==="ternero"&&f.sexo==="H"&&!f._catMT){ f.categoria="ternera"; } f._catMT=true; return f.categoria; }
 function formMuerte(f){
   const cat=catMT(f);
@@ -940,7 +951,8 @@ function formHacienda(f){
   const corr=f._corral&&f.mov==="lote", soloC=l=>!corr||esCorral(l), destL=lotesE().filter(l=>l.id!==f.loteId&&soloC(l)&&(corr||!modoFiltro()||(modoFiltro()==="feedlot")===esCorral(l)));
   return `<h1>${corr?"Mover animales entre corrales":"Entradas y salidas de hacienda"}</h1>
   ${corr?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
-  ${fld("Categoría", chipsPick("categoria",catsVis().map(c=>c.nombre),f.categoria))}
+  ${(()=>{ const lo=f.loteId&&loteById(f.loteId), ctx=corr||(lo&&esCorral(lo))||f.ambito==="feedlot"||modoFiltro()==="feedlot"?"feedlot":(lo||modoFiltro()==="cria"?"cria":null);
+    return fld("Categoría", chipsPick("categoria",catsVis(estab(),lo&&!corr?lo:null,ctx).map(c=>c.nombre),f.categoria)); })()}
   <div class="row2">${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}${fld("Kg totales", inp("kg",f.kg,{type:"number",mode:"decimal",ph:"Balanza"}))}</div>
   ${fld("Peso promedio (kg)", inp("pesoProm",f.pesoProm,{type:"number",mode:"decimal",ph:"Si no hay kg totales"}))}
   ${f.mov==="lote"?fld(corr?"Corral de origen (de dónde salen)":"Lote de origen (de dónde salen)",corr?`<div class="chips">${lotesE().filter(esCorral).map(l=>`<button type="button" class="chip ${f.loteId===l.id?"ok":""}" data-set="loteSel" data-v="${l.id}">${esc(l.nombre)}${(()=>{ const x=stockLote(l); return x&&x.actual?` · ${f0(x.actual)}`:""; })()}</button>`).join("")}</div>`:lotePick(f,true)):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
@@ -1627,7 +1639,9 @@ function stockCalc(E,hasta,modo){
     const desde=l?(l.stockTs||""):(tsMin||"");   // lote con fecha de conteo: solo lo cargado después; sin fecha: todo
     if(desde && !((e.fecha||"")>desde)) return;
     if(t==="parto" && e.estado!=="muerto"){ campo="nac"; n=1; const sx=e.sexo==="H"?"ternH":e.sexo==="M"?"ternM":null; cat=sx&&R[sx]?sx:catDe("ternero",l); }
-    else if(t==="muerte"){ campo="mue"; n=num(e.cabezas)||1; const sx=e.categoria==="ternero"?(e.sexo==="H"?"ternH":e.sexo==="M"?"ternM":null):null; cat=sx&&R[sx]?sx:catDe(e.categoria||"",l); }
+    else if(t==="muerte"){ campo="mue"; n=num(e.cabezas)||1; let sx=e.categoria==="ternero"?(e.sexo==="H"?"ternH":e.sexo==="M"?"ternM":null):null;
+      if(sx&&l&&esCorral(l)){ const fx=sx==="ternH"?"fTernH":"fTernM"; if(val(l,{id:fx})||!val(l,{id:sx})) sx=fx; }   // ternero muerto en corral: sale de terneros de recría
+      cat=sx&&R[sx]?sx:catDe(e.categoria||"",l); }
     else if(t==="hacienda" && (SALIDAS.includes(e.mov)||ENTRADAS.includes(e.mov))){ campo=SALIDAS.includes(e.mov)?"sal":"ent"; n=num(e.cabezas)||0; cat=catDe(e.categoria||"",l,true); }
     if(!campo||!n) return;
     R[cat][campo]+=n;
@@ -2477,7 +2491,10 @@ function formLoteEd(l){
     <div class="row2">${fld("Fecha de entrada",`<input type="date" id="le-ingreso" value="${l.ingreso||""}">`)}${fld("Salida prevista",`<input type="date" id="le-salida" value="${l.salida||""}">`)}</div>
     <div class="lbl" style="margin:6px 0">Cabezas por categoría</div>
     ${fld("Fecha del conteo",`<input type="date" id="le-fechastock" value="${esc(l._fechaStock ?? (l.stockTs ? l.stockTs.slice(0,10) : (l._nuevo ? todayStr() : "")))}">`,"Desde esta fecha el stock suma nacimientos y entradas y resta muertes y salidas. Si cambiás las cabezas, pasa a ser hoy.")}
-    <div class="row2">${catsVis(estab(),l).map(c=>fld(esc(c.nombre),`<input type="number" inputmode="numeric" id="le-c-${c.id}" value="${(l.comp||{})[c.id]??""}">`)).join("")}</div>
+    ${(()=>{ const inpC=c=>fld(esc(c.nombre),`<input type="number" inputmode="numeric" id="le-c-${c.id}" value="${(l.comp||{})[c.id]??""}">`);
+      const F=catsVis(estab(),l).filter(c=>c.feedlot), C=catsVis(estab(),l).filter(c=>!c.feedlot);
+      const gF=`<div class="lbl" style="margin:6px 0 2px">Feedlot</div><div class="row2">${F.map(inpC).join("")}</div>`, gC=`<div class="lbl" style="margin:6px 0 2px">Cría</div><div class="row2">${C.map(inpC).join("")}</div>`;
+      return l.corral ? gF+`<details><summary class="small">Categorías de cría</summary>${gC}</details>` : gC+`<details><summary class="small">Categorías de feedlot</summary>${gF}</details>`; })()}
     ${fld("Nota para el operario",`<textarea id="le-obs" placeholder="Ej. revisar la aguada del fondo">${esc(l.obs||"")}</textarea>`)}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn solid" data-lsave="1">Guardar lote</button><button class="btn" data-lcancel="1">Cancelar</button>${l._nuevo?"":`<button class="btn danger" data-ldel="1">Quitar lote</button>`}</div></div>`;
 }
