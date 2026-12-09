@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v102";
+const APP_VER = "rc-v103";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -997,7 +997,7 @@ function formSerie(f){
   <div class="card">${lotePick(f)}<div class="row2">${fld("Lote / rodeo", inp("lote",f.lote,{ph:"Ej. vacas 2° servicio"}))}${t==="tacto"||t==="cc"?fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaq."]],f.categoria||"vaca")):fld("Fecha", inp("fecha",f.fecha.slice(0,10),{type:"date"}))}</div>
   ${t==="ia"?fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"]],f.categoria||"vaca"))+fld("Servicio", seg("servicio",IA_SERV,f.servicio))+`<div class="row2">${fld("Toro / pajuela", selBase("pajuelas","pajuela",f.pajuela,"Elegir toro…"))}${fld("Inseminador", selBase("inseminadores","inseminador",f.inseminador,"Elegir (opcional)…"))}</div>${altaBase(f)}`:""}
   ${t==="cc"?fld("Momento", seg("momento",[["servicio","Servicio"],["tacto","Tacto"],["preparto","Preparto"],["destete","Destete"]],f.momento)):""}
-  ${t==="pesada"?fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],f.categoria)):""}</div>
+  ${t==="pesada"?fld("Categoría", modoFiltro()==="feedlot"?seg("categoria",CATS_MT,f.categoria,"g3"):seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],f.categoria)):""}</div>
   ${idBlock("animal",f,t==="destete"?"Ternero":t==="ia"?"Caravana de la vaca":"Animal",t!=="destete"&&t!=="ia")}
   ${res}
   ${t==="tacto"?`<p class="small muted">Al tocar el resultado se guarda y pasa a la siguiente.</p>`:""}
@@ -1062,7 +1062,7 @@ function construir(f){
   } else {
     const a=identOf(f,"animal"); r.animal=a.id; r.ident=a.ident; r.sena=a.sena;
     ["categoria","causa","resultado","valor","momento","sexo","aptitud","tricho","campylo","tarea","producto","madre","pastura","remanente","aguada","movimiento","servicio","torosIds","vientres","toros","parcela","haParcela","bebida","molino","alambrado","mov","destino","loteDestId","pajuela","inseminador","potreroDesde"].forEach(k=>{ if(f[k]!=null&&f[k]!=="") r[k]=f[k]; });
-    if(f.tipo==="muerte"||f.tipo==="tratamiento"){ if(f.categoria==="ternera"){ r.categoria="ternero"; r.sexo="H"; } else if(f.categoria==="ternero") r.sexo="M"; else delete r.sexo; }
+    if(f.tipo==="muerte"||f.tipo==="tratamiento"||(f.tipo==="pesada"&&f.categoria==="ternera")){ if(f.categoria==="ternera"){ r.categoria="ternero"; r.sexo="H"; } else if(f.categoria==="ternero") r.sexo="M"; else delete r.sexo; }
     if(f.peso!=null) r.peso=num(f.peso); if(f.ce!=null) r.ce=num(f.ce); if(f.edad!=null) r.edad=num(f.edad); if(f.cantidad!=null) r.cantidad=num(f.cantidad); if(f.cabezas!=null&&f.cabezas!=="") r.cabezas=num(f.cabezas);
     if(f.tipo==="lote") r.resultado=f.movimiento||"control";
     if(f.tipo==="entore"){ r.resultado=f.movimiento||"inicio"; if(r.vientres!=null) r.vientres=num(r.vientres); if(r.toros!=null) r.toros=num(r.toros); }
@@ -1257,7 +1257,7 @@ const ambPermit = () => { if(!(S.set.rol==="campo" && !!usrRec() && Array.isArra
 const ambOk = a => ambPermit().includes(a);
 const accRestringido = () => S.set.rol==="campo" && !!usrRec() && Array.isArray(usrRec().hojas);
 const accHoja = k => !accRestringido() || usrRec().hojas.includes(k);
-const accTab = t => (t==="feedlot"&&!ambOk("feedlot")) || (t==="manga"&&!ambOk("cria")) ? false : t==="rebano" ? accHoja("oficina.resumen") : (HOJAS[t]||[]).some(([h])=>accHoja(t+"."+h));
+const accTab = t => (t==="feedlot"&&!ambOk("feedlot")) ? false : t==="rebano" ? accHoja("oficina.resumen") : (HOJAS[t]||[]).some(([h])=>accHoja(t+"."+h));
 const accNinguna = () => accRestringido() && !usrRec().hojas.length;
 function renderSinAcceso(){
   return `<div class="card" style="text-align:center;padding:28px 18px"><h2 style="margin-top:0">Esperando autorización</h2>
@@ -1366,17 +1366,13 @@ function renderHome(){
     </div>`;
   if(S.tab==="manga") return `${banners()}
     <h1>Manga</h1>
+    ${campoFiltro()}
     <p class="muted small">Carga en serie: identificás el animal, marcás el resultado y pasa solo al siguiente. Funciona con bastón lector.</p>
-    <div class="grid">
-      <button class="big dark" data-new="tacto"><b>Tacto${lk("manga","tacto")}</b><span>Cabeza, cuerpo, cola, vacía</span></button>
-      <button class="big" data-new="ia"><b>Inseminación${lk("manga","ia")}</b><span>Por caravana: IATF, celo, toro</span></button>
-      <button class="big" data-new="cc"><b>Condición corporal${lk("manga","cc")}</b><span>1 a 5 por animal</span></button>
-      <button class="big" data-new="destete"><b>Destete${lk("manga","destete")}</b><span>Peso y sexo</span></button>
-      <button class="big" data-new="pesada"><b>Pesada${lk("manga","pesada")}</b><span>Cualquier categoría</span></button>
-      <button class="big" data-new="toro"><b>Toros${lk("manga","toro")}</b><span>CE, aptitud, venéreas</span></button>
-      <button class="big" data-new="entore"><b>Entore${lk("manga","entore")}</b><span>Entrada y salida de toros, IATF</span></button>
-      <button class="big" data-new="sanidad"><b>Sanidad${lk("manga","sanidad")}</b><span>Vacuna o tarea del plan</span></button>
-    </div>`;
+    ${(()=>{ const fl=campoModo()==="feedlot", cria=campoModo()==="cria";   // feedlot: solo pesada y sanidad (09/12/2026)
+      const B=[["tacto","Tacto","Cabeza, cuerpo, cola, vacía",0],["ia","Inseminación","Por caravana: IATF, celo, toro",0],["cc","Condición corporal","1 a 5 por animal",0],["destete","Destete","Peso y sexo",0],
+        ["pesada","Pesada",fl?"Novillos, vaquillonas, terneros… por corral":"Cualquier categoría",1],["toro","Toros","CE, aptitud, venéreas",0],["entore","Entore","Entrada y salida de toros, IATF",0],["sanidad","Sanidad",fl?"Vacuna, desparasitación o tarea, por corral":"Vacuna o tarea del plan",1]];
+      const V=B.filter(b=>!fl||b[3]);
+      return `<div class="grid">${V.map((b,i)=>`<button class="big${i===0?" dark":""}" data-new="${b[0]}"><b>${b[1]}${lk("manga",b[0])}</b><span>${b[2]}</span></button>`).join("")}</div>`; })()}`;
   return renderOficina();
 }
 /* filtro Cría / Feedlot en Campo (pedido de Carlos, 09/12/2026): queda guardado en el celular.
