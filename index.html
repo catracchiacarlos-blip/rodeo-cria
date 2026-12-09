@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v126";
+const APP_VER = "rc-v127";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1334,7 +1334,7 @@ function accFiltrar(){
   const app=$("#app"), hide=(sel,k)=>app.querySelectorAll(sel).forEach(x=>{ if(!accHoja(k(x))) x.remove(); });
   hide("[data-new]", x=>(seccDeHoja(x.dataset.new)||"campo")+"."+x.dataset.new);
   hide("[data-mover]", ()=>"campo.hacienda");
-  hide("[data-movcorral]", ()=>"campo.hacienda");
+  app.querySelectorAll("[data-movcorral]").forEach(x=>{ if(!accHoja("campo.hacienda")&&!HOJAS.manga.some(([h])=>accHoja("manga."+h))) x.remove(); });
   hide("[data-sub]", x=>"oficina."+x.dataset.sub);
   hide("[data-fxnew]", ()=>"feedlot.auditorias");
   hide('[data-fxgo="corrales-ed"]', ()=>"feedlot.corrales");
@@ -1416,7 +1416,6 @@ function renderHome(){
       <button class="big" data-new="pedido"><b>Pedidos${lk("campo","pedido")}</b><span>Lo que hace falta en el campo</span></button>
       <button class="big" data-new="instal"><b>Bebidas y molino${lk("campo","instal")}</b><span>Bebidas, molino y alambrados</span></button>
       <button class="big" data-new="hacienda"><b>Entradas y salidas${lk("campo","hacienda")}</b><span>Venta, refugo, compra, traslado</span></button>
-      ${campoModo()!=="cria"&&lotesE().some(esCorral)?`<button class="big wide${campoModo()==="feedlot"?" dark":""}" data-movcorral="1"><b>Mover animales entre corrales${lk("campo","hacienda")}</b><span>Categoría, cabezas, de qué corral a cuál</span></button>`:""}
       ${campoModo()!=="feedlot"?`<button class="big wide" data-mover="1"><b>Mover animales de potrero${lk("campo","hacienda")}</b><span>Categoría, cabezas, de qué potrero a cuál</span></button>`:""}
     </div>
     ${pedidosPend()}
@@ -1434,7 +1433,9 @@ function renderHome(){
       const B=[["tacto","Tacto","Cabeza, cuerpo, cola, vacía",0],["ia","Inseminación","Por caravana: IATF, celo, toro",0],["cc","Condición corporal","1 a 5 por animal",0],["destete","Destete","Peso y sexo",0],
         ["pesada","Pesada",fl?"Novillos, vaquillonas, terneros… por corral":"Cualquier categoría",1],["toro","Toros","CE, aptitud, venéreas",0],["entore","Entore","Entrada y salida de toros, IATF",0],["sanidad","Sanidad",fl?"Vacuna, desparasitación o tarea, por corral":"Vacuna o tarea del plan",1]];
       const V=B.filter(b=>!fl||b[3]);
-      return `<div class="grid">${V.map((b,i)=>`<button class="big${i===0?" dark":""}" data-new="${b[0]}"><b>${b[1]}${lk("manga",b[0])}</b><span>${b[2]}</span></button>`).join("")}</div>`; })()}`;
+      /* 09/12/2026: "Mover animales entre corrales" pasó de Campo a Manga */
+      const mc=!cria&&lotesE().some(esCorral)?`<button class="big wide${fl?" dark":""}" data-movcorral="1"><b>Mover animales entre corrales${lk("campo","hacienda")}</b><span>Categoría, cabezas, de qué corral a cuál</span></button>`:"";
+      return `<div class="grid">${fl?mc:""}${V.map((b,i)=>`<button class="big${i===0&&!fl?" dark":""}" data-new="${b[0]}"><b>${b[1]}${lk("manga",b[0])}</b><span>${b[2]}</span></button>`).join("")}${fl?"":mc}</div>`; })()}`;
   return renderOficina();
 }
 /* filtro Cría / Feedlot en Campo (pedido de Carlos, 09/12/2026): queda guardado en el celular.
