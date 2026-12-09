@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v99";
+const APP_VER = "rc-v100";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1389,7 +1389,8 @@ const enModo = e => !modoFiltro() || ambitoDe(e)===modoFiltro();
 /* filtro por campo en Rebaño (09/12/2026): solo para cría (en feedlot no aplica) */
 const campoRebActivo = () => modoFiltro()!=="feedlot" && !!verCampo() && hayCampos();
 const loteEnCampo = l => enCampoSel(ubicLote(l).potrero);
-const evEnCampo = e => { if(!campoRebActivo()) return true; const l=lotesE().find(x=>matchLote(e,x)); return l ? loteEnCampo(l) : enCampoSel(e.potrero||""); };
+const evEnCampoSel = e => { if(!verCampo()||!hayCampos()) return true; const l=lotesE().find(x=>matchLote(e,x)); return l ? loteEnCampo(l) : enCampoSel(e.potrero||""); };
+const evEnCampo = e => !campoRebActivo() || evEnCampoSel(e);
 const campoFiltro = () => ambPermit().length<2 ? `<p class="small muted" style="margin:-6px 0 10px">Solo ${campoModo()==="feedlot"?"feedlot":"cría"}</p>` : `<div class="seg" style="margin:-4px 0 12px" title="Cría o feedlot">${[["todo","Todo"],["cria","Cría"],["feedlot","Feedlot"]].map(([v,l])=>`<button type="button" data-cmodo="${v}" aria-pressed="${campoModo()===v}">${l}</button>`).join("")}</div>`;
 function lotesCampo(){
   const L=lotesE().filter(l=>campoModo()==="todo"||(campoModo()==="feedlot")===esCorral(l)); if(!L.length) return "";
@@ -2313,6 +2314,7 @@ function eventoEnRodeo(e,r){
 function hechoEn(t,y,m){
   const tid=t.id, b=tareaBase(t);
   return eventos().some(e=>{ const fy=Number((e.fecha||"").slice(0,4)), fm=Number((e.fecha||"").slice(5,7)); if(fy!==y||fm!==m) return false;
+    if(!evEnCampoSel(e)) return false;   // filtro por campo del calendario
     if(e.tipo==="sanidad") return e.tarea===tid;
     const auto=(b==="paricion"&&e.tipo==="parto")||(b==="tacto"&&e.tipo==="tacto")||(b==="destete"&&e.tipo==="destete")||(b==="entore"&&e.tipo==="entore")||(b==="x-raspaje"&&e.tipo==="toro");
     return auto && eventoEnRodeo(e,t.rodeo); });
@@ -2332,7 +2334,7 @@ function renderCalendario(){
   { const E0=estab(); if(separarReproductivo(E0)) saveEstab(E0); }
   const E=estab(), y=S.calYear, now=new Date(), curY=now.getFullYear(), curM=now.getMonth()+1;
   let plan=0, hecho=0, atras=0; const pend=[];
-  const filas=E.plan.map(t=>{
+  const filas=E.plan.filter(t=>{ if(!verCampo()||!hayCampos()||!(t.rodeo||"").startsWith("l:")) return true; const l=loteById(t.rodeo.slice(2)); return !l||loteEnCampo(l); }).map(t=>{
     const cells=[]; for(let m=1;m<=12;m++){
       const p=Object.prototype.hasOwnProperty.call(t.meses,m), h=hechoEn(t,y,m);
       const pasado = y<curY || (y===curY && m<curM);
@@ -2346,7 +2348,9 @@ function renderCalendario(){
   let lastG="";
   const rows=filas.map(([t,c])=>{ const g=t.grupo!==lastG?`<tr><td colspan="13" style="background:#EEF2F1;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.05em">${esc(t.grupo)}</td></tr>`:""; lastG=t.grupo; return g+`<tr><td>${esc(tareaNom(t))}</td>${c}</tr>`; }).join("");
   const cumpl=pct(hecho,plan);
-  return `<h1>Calendario de procesos</h1>
+  const cN=verCampo()&&hayCampos()?(verCampo()==="~"?"Sin campo":(camposE().find(c=>c.id===verCampo())||{}).nombre||""):"";
+  return `<h1>Calendario de procesos${cN?` <span class="small muted">· ${esc(cN)}</span>`:""}</h1>
+  ${filtroCampos()}
   <div class="field">${seg("calYear",[curY-1,curY,curY+1].map(v=>[v,v]),y)}</div>
   <div class="kpis"><div class="kpi ${sem(cumpl,90)}"><span>Cumplimiento a la fecha</span><b>${f0(cumpl)}${cumpl==null?"":"%"}</b><small>${hecho} de ${plan} tareas</small></div><div class="kpi ${atras?"bad":"ok"}"><span>Atrasadas</span><b>${atras}</b><small>sin registrar</small></div></div>
   ${pend.length&&y===curY?`<div class="card"><h3 style="margin-top:0">Para hacer o registrar</h3><div class="list">${pend.sort((a,b)=>b[2]-a[2]||a[1]-b[1]).slice(0,14).map(([t,m])=>`<div class="item"><span class="grow"><b>${esc(tareaNom(t))}</b><span class="small muted">${esc(t.grupo)} · ${MESES_L[m-1]}${t.meses[m]?" · "+t.meses[m]+" dosis":""}</span></span><button class="chip ${m<curM?"bad":"plan"}" data-cal="${t.id}|${m}">Registrar</button></div>`).join("")}</div></div>`:""}
