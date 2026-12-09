@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v112";
+const APP_VER = "rc-v113";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -982,11 +982,16 @@ function formHacienda(f){
   const corr=f._corral&&f.mov==="lote", soloC=l=>!corr||esCorral(l), destL=lotesE().filter(l=>l.id!==f.loteId&&soloC(l)&&(corr||!modoFiltro()||(modoFiltro()==="feedlot")===esCorral(l)));
   return `<h1>${corr?"Mover animales entre corrales":"Entradas y salidas de hacienda"}</h1>
   ${corr?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
+  ${corr?fld("Corral de origen (de dónde salen)",`<div class="chips">${lotesE().filter(esCorral).map(l=>`<button type="button" class="chip ${f.loteId===l.id?"ok":""}" data-set="loteSel" data-v="${l.id}">${esc(l.nombre)}${(()=>{ const x=stockLote(l); return x&&x.actual?` · ${f0(x.actual)}`:""; })()}</button>`).join("")}</div>`):""}
   ${(()=>{ const lo=f.loteId&&loteById(f.loteId), ctx=corr||(lo&&esCorral(lo))||f.ambito==="feedlot"||modoFiltro()==="feedlot"?"feedlot":(lo||modoFiltro()==="cria"?"cria":null);
+    /* 09/12/2026: en Mover entre corrales, las mismas categorías que en Oficina → Lotes (feedlot + cría), con lo que hay en el corral de origen */
+    if(corr){ const x=lo&&stockLote(lo), cnt=c=>x?(x.cat[c.id]||0):(lo?num((lo.comp||{})[c.id])||0:0);
+      const L=catsVis(estab(),lo||null).sort((a,b)=>(!!b.feedlot)-(!!a.feedlot));
+      return fld("Categoría",`<div class="chips">${L.map(c=>`<button type="button" class="chip ${f.categoria===c.nombre?"ok":""}" data-set="categoria" data-v="${esc(c.nombre)}"${lo&&!cnt(c)?' style="opacity:.55"':""}>${esc(c.nombre)}${lo?` (${f0(cnt(c))})`:""}</button>`).join("")}</div>`,lo?"Entre paréntesis, las que hay hoy en ese corral.":"Elegí primero el corral de origen para ver cuántas hay de cada una."); }
     return fld("Categoría", chipsPick("categoria",catsVis(estab(),lo||null,ctx).map(c=>c.nombre),f.categoria)); })()}
   <div class="row2">${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}${fld("Kg totales", inp("kg",f.kg,{type:"number",mode:"decimal",ph:"Balanza"}))}</div>
   ${fld("Peso promedio (kg)", inp("pesoProm",f.pesoProm,{type:"number",mode:"decimal",ph:"Si no hay kg totales"}))}
-  ${f.mov==="lote"?fld(corr?"Corral de origen (de dónde salen)":"Lote de origen (de dónde salen)",corr?`<div class="chips">${lotesE().filter(esCorral).map(l=>`<button type="button" class="chip ${f.loteId===l.id?"ok":""}" data-set="loteSel" data-v="${l.id}">${esc(l.nombre)}${(()=>{ const x=stockLote(l); return x&&x.actual?` · ${f0(x.actual)}`:""; })()}</button>`).join("")}</div>`:lotePick(f,true)):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
+  ${f.mov==="lote"?(corr?"":fld("Lote de origen (de dónde salen)",lotePick(f,true))):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
   ${f.mov==="lote"?fld(corr?"Corral de destino (adónde van)":"Lote de destino (adónde van)",`<div class="chips">${destL.map(l=>`<button type="button" class="chip ${f.loteDestId===l.id?"ok":""}" data-set="loteDestId" data-v="${l.id}">${esc(l.nombre)}</button>`).join("")}</div>`)+(lotesE().length<2?`<p class="small muted">Hay un solo lote. Para cambiar animales de potrero usá "Pasa a otro potrero".</p>`:""):fld("Destino / origen", inp("destino",f.destino,{ph:"Ej. remate, frigorífico, otro campo, cesión"}))}
   ${fld("Fecha", inp("fecha",f.fecha,{type:"datetime-local"}))}
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
