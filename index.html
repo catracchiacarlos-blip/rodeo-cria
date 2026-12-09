@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v133";
+const APP_VER = "rc-v134";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1402,7 +1402,7 @@ function renderHome(){
   // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
   if(S.tab==="rebano"){
     if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
-    return `${banners()}<h1>Resumen general</h1>${campoFiltro()}${modoFiltro()!=="feedlot"?filtroCampos():""}${actividadCard()}${stockAlimCard()}${stockCard()}${novedadesCard()}`;
+    return `${banners()}<h1>Resumen general</h1>${campoFiltro()}${modoFiltro()!=="feedlot"?filtroCampos():""}${actividadCard()}${recorridaCard()}${stockAlimCard()}${stockCard()}${novedadesCard()}`;
   }
   if(S.tab==="campo") return `${banners()}
     <h1>Campo</h1>
@@ -3868,6 +3868,21 @@ function fxHistoricoView(){
   ${list.length?`<div class="card list">${list.map(fxRow).join("")}</div>`:`<div class="card muted">No hay auditorías con esos filtros.</div>`}
   ${(()=>{ const n=fxAudits().filter(a=>!a._hist).length; return n?`<div class="card" style="margin-top:16px"><b>Blanquear auditorías</b><p class="small muted" style="margin:4px 0 8px">Borra las ${n} auditoría${n===1?"":"s"} cargada${n===1?"":"s"} en la app para ${esc(estab().nombre)}. ${fxHistorico().length?"El histórico de la planilla Excel queda. ":""}No se puede deshacer.</p><button class="btn danger block" data-fxdelall="1">Borrar todas las auditorías (${n})</button></div>`:""; })()}`;
 }
+/* tabla corral por corral de una recorrida (se usa en el detalle y en Resumen general) */
+function fxCorralTabla(a){
+  const e=fxEsc(a), P=a.corrales||[], used=FX_PEN.filter(([k])=>P.some(p=>(p.items||{})[k]!=null));
+  return `<div class="card scroll" style="padding:6px"><table class="fxmat"><thead><tr><th>Corral</th>${used.map(([k])=>`<th>${FX_SHORT[k]}</th>`).join("")}<th>Cab.</th></tr></thead><tbody>
+      ${P.map(p=>`<tr><td>${esc(fxPenLbl(p.corral))}</td>${used.map(([k])=>{ const v=(p.items||{})[k]; return `<td>${v!=null?`<span class="fxcell ${fxCls(v,e)}" title="${fxLbl(v,e)}">${v===0?"–":v}</span>`:`<span class="muted">·</span>`}</td>`; }).join("")}<td>${p.animales?f0(p.animales):""}</td></tr>`).join("")}</tbody></table></div>`;
+}
+/* Resumen general: última recorrida de corrales, corral por corral (09/12/2026) */
+function recorridaCard(){
+  if(modoFiltro()==="cria"||typeof fxAudits!=="function") return "";
+  const a=fxAudits().find(x=>x.aud==="corrales"&&(x.corrales||[]).length); if(!a) return "";
+  const sc=fxScore(a);
+  return `<div class="card" id="recorrida" style="padding-bottom:6px"><h3 style="margin:0 0 2px;display:flex;justify-content:space-between;gap:8px;align-items:center">Última recorrida de corrales <span class="fxpct ${fxPctCls(sc.pct)}">${fxPctTxt(sc.pct)}</span></h3>
+    <p class="small muted" style="margin:0 0 8px">${fxFecha(a.fecha)} · ${esc(a.realizo||"Sin dato")}${a.auditor?" · "+esc(a.auditor):""}${a.id?` · <button type="button" class="chip" data-fxver="${esc(a.id)}">Ver detalle</button>`:""}</p>
+    ${fxCorralTabla(a)}</div>`;
+}
 function fxDetalle(){
   const a=fxAudits().find(x=>x.id===FX.detailId);
   if(!a) return `<button class="back" data-fxgo="historico">← Histórico</button><div class="card muted">Esta auditoría ya no existe.</div>`;
@@ -3883,8 +3898,7 @@ function fxDetalle(){
   } else {
     const P=a.corrales||[], bad=P.filter(p=>FX_PEN.some(([k])=>fxProb((p.items||{})[k],e))), used=FX_PEN.filter(([k])=>P.some(p=>(p.items||{})[k]!=null)), tot=P.reduce((s,p)=>s+(num(p.animales)||0),0);
     body=`<div class="kpis"><div class="kpi"><span>Corrales</span><b>${P.length}</b></div><div class="kpi"><span>Con observaciones</span><b>${bad.length}</b></div><div class="kpi"><span>Animales</span><b>${tot?f0(tot):"—"}</b></div><div class="kpi"><span>Ítems evaluados</span><b>${sc.n}</b></div></div>`+body;
-    body+=`<h2>Corral por corral</h2><div class="card scroll" style="padding:6px"><table class="fxmat"><thead><tr><th>Corral</th>${used.map(([k])=>`<th>${FX_SHORT[k]}</th>`).join("")}<th>Cab.</th></tr></thead><tbody>
-      ${P.map(p=>`<tr><td>${esc(fxPenLbl(p.corral))}</td>${used.map(([k])=>{ const v=(p.items||{})[k]; return `<td>${v!=null?`<span class="fxcell ${fxCls(v,e)}" title="${fxLbl(v,e)}">${v===0?"–":v}</span>`:`<span class="muted">·</span>`}</td>`; }).join("")}<td>${p.animales?f0(p.animales):""}</td></tr>`).join("")}</tbody></table></div>`;
+    body+=`<h2>Corral por corral</h2>${fxCorralTabla(a)}`;
   }
   return `<button class="back" data-fxgo="historico">← Histórico</button>
   <h1 style="display:flex;justify-content:space-between;gap:8px;align-items:center">${fxTipoTxt(a.aud)} <span class="fxpct ${fxPctCls(sc.pct)}">${fxPctTxt(sc.pct)}</span></h1>
@@ -4056,6 +4070,7 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
   if(d.share){ copiar(textoShare(d.share)); return; }
   if(d.inf){ compartirInforme(d.inf,d.fmt||"pdf"); return; }
   if(d.pdf){ pdfShare(d.pdf); return; }
+  if(d.fxver){ S.tab="feedlot"; FX.detailId=d.fxver; FX.v="detalle"; FX.form=null; render(); window.scrollTo(0,0); return; }
   if(d.acttipo){ const a=(S.actTipos||[]).slice(), i=a.indexOf(d.acttipo); i>=0?a.splice(i,1):a.push(d.acttipo); S.actTipos=a; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.novper!==undefined){ S.novPer=d.novper||null; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.recmes!==undefined){ S.recMes=d.recmes; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
