@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v132";
+const APP_VER = "rc-v133";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -2211,8 +2211,14 @@ function actividadCard(){
     return `<div class="kpis" style="margin-bottom:10px">${g||c?t(g,"Última auditoría general")+t(c,"Última recorrida de corrales"):""}${tS}</div>`; })();
   return `<div class="card" id="actividad"><h3 style="margin-top:0">Actividad${modoFiltro()?` · ${modoFiltro()==="feedlot"?"Feedlot":"Cría"}`:""}</h3>${audK}
     ${chipsNov()}
-    ${!verNov()?`<p class="small muted" style="margin:0">Tocá un período para ver lo que se cargó.</p>`:L.length||nAud||nStk?`<div class="chips" style="margin-bottom:8px">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="chip ${(S.actTipos||[]).includes(k)?"ok":""}" data-acttipo="${k}">${f0(n)} ${esc(lbl(k))}</button>`).join("")}${nAud?`<span class="chip">${nAud} auditoría${nAud>1?"s":""} de feedlot</span>`:""}${nStk?`<span class="chip">${nStk} registro${nStk>1?"s":""} de stock y MS</span>`:""}</div>
-    ${(()=>{ const sel=(S.actTipos||[]).filter(k=>cnt[k]); return sel.length?"":`<p class="small muted" style="margin:0">Tocá un tipo (pesadas, recuentos…) para ver el detalle.</p>`; })()}
+    ${!verNov()?`<p class="small muted" style="margin:0">Tocá un período para ver lo que se cargó.</p>`:L.length||nAud||nStk?`<div class="chips" style="margin-bottom:8px">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="chip ${(S.actTipos||[]).includes(k)?"ok":""}" data-acttipo="${k}">${f0(n)} ${esc(lbl(k))}</button>`).join("")}${nAud?`<button type="button" class="chip ${(S.actTipos||[]).includes("_aud")?"ok":""}" data-acttipo="_aud">${nAud} auditoría${nAud>1?"s":""} de feedlot</button>`:""}${nStk?`<button type="button" class="chip ${(S.actTipos||[]).includes("_stk")?"ok":""}" data-acttipo="_stk">${nStk} registro${nStk>1?"s":""} de stock y MS</button>`:""}</div>
+    ${(()=>{ const sel=(S.actTipos||[]).filter(k=>cnt[k]||(k==="_aud"&&nAud)||(k==="_stk"&&nStk)); return sel.length?"":`<p class="small muted" style="margin:0">Tocá un tipo (pesadas, recuentos…) para ver el detalle.</p>`; })()}
+    ${(()=>{ const T=S.actTipos||[], out=[];
+      if(T.includes("_aud")&&nAud) A.filter(a=>(a.fecha||"")>=desde).forEach(a=>{ let sc=null; try{ sc=fxScore(a).pct; }catch(_){}
+        out.push([a.fecha||"",`<div class="item"><span class="grow"><b>Auditoría de feedlot${a.aud==="corrales"||a.tipoAud==="corrales"?" · recorrida de corrales":a.aud==="general"?" · general":""}</b><span class="small muted" style="display:block">${sc!=null?fxPctTxt(sc)+" · ":""}${a.realizo?esc(a.realizo):""}</span></span><span class="small muted">${fmtD(String(a.fecha||"").slice(0,10))}</span><button class="chip" data-tab="feedlot">Ver</button></div>`]); });
+      if(T.includes("_stk")&&nStk) fxStocks().filter(r=>(r.fecha||"")>=desde).forEach(r=>{ const tx=FX_STOCK.map(([k,l,u])=>{ const x=(r.insumos||{})[k]; return x&&x[u]!=null?`${l.split(" ")[0]} ${f1(x[u])} ${u}`:""; }).filter(Boolean).join(" · ");
+        out.push([r.fecha||"",`<div class="item"><span class="grow"><b>Stock y MS</b><span class="small muted" style="display:block">${esc(tx||"—")}</span></span><span class="small muted">${fmtD(String(r.fecha||"").slice(0,10))}</span><button class="chip" data-tab="feedlot">Ver</button></div>`]); });
+      return out.length?`<div class="list">${out.sort((a,b)=>b[0].localeCompare(a[0])).map(x=>x[1]).join("")}</div>`:""; })()}
     <div class="list">${L.filter(e=>(S.actTipos||[]).includes(e.tipo)).slice(0,60).map(e=>{ let h=rowEv(e).replace(`>${fmtDT(e.fecha).slice(-5)}`,`>${fmtDT(e.fecha)}`);
       if(e.tipo==="pedido"){ const ok=e.resultado==="hecho";   // estado del pedido bien visible (09/12/2026)
         h=h.replace(`<b>${TIPOS.pedido.n}`,`<b>${TIPOS.pedido.n} ${ok?'<span class="chip ok">Hecho</span>':'<span class="chip warn">Pendiente</span>'}${e.valor==="urgente"?' <span class="chip bad">Urgente</span>':""}`)
