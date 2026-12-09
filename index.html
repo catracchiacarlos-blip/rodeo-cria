@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v100";
+const APP_VER = "rc-v101";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1506,8 +1506,8 @@ function renderOficina(){
 }
 
 /* ----- Oficina → Campos: los campos de la empresa y sus potreros ----- */
-function camposResumen(E=estab()){
-  const k=stockCalc(E), P=stockPotrero(k), C=camposE(E), out=C.map(c=>({c,pots:[],ha:0,cab:0,ev:0,lotes:new Set()})), sin={c:null,pots:[],ha:0,cab:0,ev:0,lotes:new Set()};
+function camposResumen(E=estab(),modo){
+  const k=stockCalc(E,null,modo), P=stockPotrero(k), C=camposE(E), out=C.map(c=>({c,pots:[],ha:0,cab:0,ev:0,lotes:new Set()})), sin={c:null,pots:[],ha:0,cab:0,ev:0,lotes:new Set()};
   potrerosE(E).forEach(n=>{ const c=campoDePot(n,E), o=c?out.find(x=>x.c.id===c.id):sin; o.pots.push(n); o.ha+=potHa(n,E)||0; });
   P.filas.forEach(f=>{ if(f.g.sin) return; const c=campoDePot(f.g.p,E), o=c?out.find(x=>x.c.id===c.id):sin; o.cab+=f.tot; o.ev+=f.ev; f.lotes.forEach(x=>x&&o.lotes.add(x)); });
   const sp=P.filas.find(f=>f.g.sin); return {out,sin,sinPot:sp?sp.tot:0};
@@ -1723,7 +1723,7 @@ function stockCard(){
       ${(hayCampos(E)?P.filas.slice().sort((a,b)=>(a.g.sin-b.g.sin)||campoIdx(a.g.p,E)-campoIdx(b.g.p,E)):P.filas).map(f=>`<tr>${hayCampos(E)?`<td>${f.g.sin?"":esc((campoDePot(f.g.p,E)||{}).nombre||"Sin campo")}</td>`:""}<td>${esc(f.g.sin?"Sin potrero":f.g.p)}</td><td class="small">${esc(f.lotes.join(", "))}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.tot)}</b></td><td>${f.ha?f1(f.ha):""}</td><td>${f.ha?f1(f.tot/f.ha):""}</td><td>${f.ha?f1(f.ev/f.ha):""}</td></tr>`).join("")}
       <tr><td><b>Total</b></td>${hayCampos(E)?"<td></td>":""}<td></td>${P.cols.map(r=>`<td><b>${f0(r.actual)}</b></td>`).join("")}<td><b>${f0(k.tot)}</b></td><td></td><td></td><td></td></tr>
     </tbody></table></div>
-    ${hayCampos(E)?(()=>{ const R=camposResumen(E), fs=[...R.out,...(R.sin.pots.length||R.sin.cab?[R.sin]:[])]; return `<div class="lbl" style="margin:12px 0 4px">Por campo</div>
+    ${hayCampos(E)&&!pc?(()=>{ const R=camposResumen(E,md), fs=[...R.out,...(R.sin.pots.length||R.sin.cab?[R.sin]:[])]; return `<div class="lbl" style="margin:12px 0 4px">Por campo</div>
     <div class="scroll"><table><thead><tr><th>Campo</th><th>Potreros</th><th>Cabezas</th><th>EV</th><th>Ha</th><th>Cab/ha</th><th>EV/ha</th></tr></thead><tbody>
       ${fs.map(o=>`<tr><td>${o.c?esc(o.c.nombre):"Sin campo"}</td><td>${o.pots.length}</td><td><b>${f0(o.cab)}</b></td><td>${f1(o.ev)}</td><td>${o.ha?f1(o.ha):""}</td><td>${o.ha?f1(o.cab/o.ha):""}</td><td>${o.ha?f1(o.ev/o.ha):""}</td></tr>`).join("")}
     </tbody></table></div>`; })():""}`; })()}
