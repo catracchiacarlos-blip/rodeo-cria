@@ -69,6 +69,7 @@ textarea{min-height:80px;resize:vertical}
 .seg{display:flex;flex-wrap:wrap;gap:8px}
 .seg button{flex:1 1 0;min-width:64px;min-height:56px;border:2px solid var(--line);background:#fff;border-radius:12px;padding:8px 10px;font-weight:600}
 .seg.g2{display:grid;grid-template-columns:1fr 1fr}
+.seg.g3{display:grid;grid-template-columns:1fr 1fr 1fr}.seg.g3 button{min-width:0;padding:8px 4px}
 .seg.xl button{min-height:72px;font-size:22px}
 .seg button[aria-pressed=true]{background:var(--brand2);border-color:var(--brand2);color:#fff}
 .seg button[data-tone=bad][aria-pressed=true]{background:var(--bad);border-color:var(--bad)}
@@ -278,11 +279,11 @@ const MOVS = [["venta","Venta"],["refugo","Refugo"],["compra","Compra"],["trasEn
 const nCab = arr => arr.reduce((a,e)=>a+(e.tipo==="muerte"?(num(e.cabezas)||1):1),0);
 const PASTURAS = ["Campo natural","Pastura implantada","Promoción de raigrás","Verdeo de invierno","Verdeo de verano","Rastrojo","Bajo / monte"];
 const BRM = [["bueno","Bueno"],["regular","Regular","warn"],["malo","Malo","bad"]];
-const CAUSAS_TERNERO = ["Distocia","Débil al nacer","Frío / lluvia","Predador","Diarrea","Desconocida"];
+const CAUSAS_TERNERO = ["Distocia","Débil al nacer","Frío / lluvia","Predador","Diarrea","Neumonía","Desconocida"];
 /* pedido de Carlos (09/12/2026): hoja de tratamientos a campo, misma carga que muerte; "Otra" deja escribir la enfermedad */
 const ENFERMEDADES = ["Neumonía","Diarrea","Trauma","Infección de ombligo","Otra"];
 const enfOtra = c => !!c && !ENFERMEDADES.slice(0,-1).includes(c);
-const CAUSAS_ADULTO = ["Parto","Empaste / meteorismo","Accidente","Enfermedad","Vejez / flaca","Desconocida"];
+const CAUSAS_ADULTO = ["Parto","Empaste / meteorismo","Accidente","Enfermedad","Neumonía","Vejez / flaca","Desconocida"];
 const SENAS = ["Negra","Colorada","Overa","Cara blanca","Mocha","Marca en oreja"];
 const DIFIC = [["1","Sin ayuda"],["2","Ayuda leve"],["3","Ayuda fuerte"],["4","Veterinario / mala presentación"]];
 const PEDIDOS = ["Remedios / sanidad","Alimento / sal","Alambre / materiales","Combustible","Herramientas","Reparación","Otro"];
@@ -301,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v85";
+const APP_VER = "rc-v86";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -758,24 +759,26 @@ function masDatos(f){
     <p class="small muted">${f.lat?`Ubicación guardada: ${f.lat}, ${f.lng}`:"Ubicación: se toma sola si el celular lo permite."}</p>
   </details>`;
 }
+/* categorías de muerte y tratamiento (09/12/2026: se suman novillo y ternera). "Ternera" se guarda como ternero hembra
+   y "Ternero" como ternero macho, así siguen andando el stock (terneros / terneras) y los índices de mortandad de terneros. */
+const CATS_MT = [["vaca","Vaca"],["vaquillona","Vaquillona"],["novillo","Novillo"],["ternero","Ternero"],["ternera","Ternera"],["toro","Toro"]];
+function catMT(f){ if(!f.categoria) f.categoria="ternero"; if(f.categoria==="ternero"&&f.sexo==="H"&&!f._catMT){ f.categoria="ternera"; } f._catMT=true; return f.categoria; }
 function formMuerte(f){
-  const cat=f.categoria||"ternero";
+  const cat=catMT(f);
   return `<h1>Muerte</h1>
-  ${fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],cat))}
-  ${cat==="ternero"?fld("Sexo", seg("sexo",[["M","Macho"],["H","Hembra"]],f.sexo),"Para descontarlo de terneros o de terneras."):""}
+  ${fld("Categoría", seg("categoria",CATS_MT,cat,"g3"))}
   ${fld("Cantidad (cabezas)", inp("cabezas",f.cabezas,{type:"number",mode:"numeric",ph:"1"}), num(f.cabezas)>1?"Varias cabezas juntas: la identificación es opcional.":"Para cargar varias muertes juntas (por ejemplo una mortandad), poné la cantidad.")}
   ${idBlock("animal",f,num(f.cabezas)>1?"Animal (opcional)":"Animal")}
   ${lotePick(f)}
-  ${fld("Causa probable", chipsPick("causa",cat==="ternero"?CAUSAS_TERNERO:CAUSAS_ADULTO,f.causa))}
+  ${fld("Causa probable", chipsPick("causa",cat==="ternero"||cat==="ternera"?CAUSAS_TERNERO:CAUSAS_ADULTO,f.causa))}
   ${fld("Potrero", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}
   ${masDatos(f)}`;
 }
 function formTratamiento(f){
-  const cat=f.categoria||"ternero", otra=enfOtra(f.causa);
+  const cat=catMT(f), otra=enfOtra(f.causa);
   return `<h1>Tratamiento</h1>
-  ${fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],cat))}
-  ${cat==="ternero"?fld("Sexo", seg("sexo",[["M","Macho"],["H","Hembra"]],f.sexo)):""}
+  ${fld("Categoría", seg("categoria",CATS_MT,cat,"g3"))}
   ${fld("Cantidad (cabezas)", inp("cabezas",f.cabezas,{type:"number",mode:"numeric",ph:"1"}), num(f.cabezas)>1?"Varias cabezas juntas: la identificación es opcional.":"Para cargar varios tratados juntos, poné la cantidad.")}
   ${idBlock("animal",f,num(f.cabezas)>1?"Animal (opcional)":"Animal")}
   ${lotePick(f)}
@@ -1023,6 +1026,7 @@ function construir(f){
   } else {
     const a=identOf(f,"animal"); r.animal=a.id; r.ident=a.ident; r.sena=a.sena;
     ["categoria","causa","resultado","valor","momento","sexo","aptitud","tricho","campylo","tarea","producto","madre","pastura","remanente","aguada","movimiento","servicio","torosIds","vientres","toros","parcela","haParcela","bebida","molino","alambrado","mov","destino","loteDestId","pajuela","inseminador","potreroDesde"].forEach(k=>{ if(f[k]!=null&&f[k]!=="") r[k]=f[k]; });
+    if(f.tipo==="muerte"||f.tipo==="tratamiento"){ if(f.categoria==="ternera"){ r.categoria="ternero"; r.sexo="H"; } else if(f.categoria==="ternero") r.sexo="M"; else delete r.sexo; }
     if(f.peso!=null) r.peso=num(f.peso); if(f.ce!=null) r.ce=num(f.ce); if(f.edad!=null) r.edad=num(f.edad); if(f.cantidad!=null) r.cantidad=num(f.cantidad); if(f.cabezas!=null&&f.cabezas!=="") r.cabezas=num(f.cabezas);
     if(f.tipo==="lote") r.resultado=f.movimiento||"control";
     if(f.tipo==="entore"){ r.resultado=f.movimiento||"inicio"; if(r.vientres!=null) r.vientres=num(r.vientres); if(r.toros!=null) r.toros=num(r.toros); }
@@ -2681,7 +2685,7 @@ function aplicarVoz(f, txt, todo){
     if(f.estado==="muerto"){ const c2=VOZ_CAUSAS.find(([n,re])=>CAUSAS_TERNERO.includes(n)&&re.test(t)); if(c2) set("causa",c2[0],c2[0]); }
   }
   if(f.tipo==="muerte"){
-    const cats=[["vaquillona",/\bvaquillona|\bvaquilla/],["ternero",/\bterner[oa]|\btorito|\bguachit/],["toro",/\btoro\b/],["vaca",/\bvaca/]];
+    const cats=[["vaquillona",/\bvaquillona|\bvaquilla/],["novillo",/\bnovill/],["ternera",/\bternera/],["ternero",/\bternero|\btorito|\bguachit/],["toro",/\btoro\b/],["vaca",/\bvaca/]];
     const hit=cats.map(([c,re])=>[c,t.search(re)]).filter(x=>x[1]>=0).sort((a,b)=>a[1]-b[1])[0];
     if(hit) set("categoria",hit[0],hit[0].charAt(0).toUpperCase()+hit[0].slice(1));
     const cb=t.match(new RegExp("\\b"+NPAT+"\\s+(?:cabezas|vacas|terneros|terneras|vaquillonas|toros|animales)\\b"));
