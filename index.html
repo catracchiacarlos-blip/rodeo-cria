@@ -271,7 +271,7 @@ const TIPOS = {
   lote:{n:"Recorrida y novedades",pl:"Recorridas y novedades"}, entore:{n:"Entore",pl:"Entores"}, hacienda:{n:"Entrada/salida de hacienda",pl:"Entradas y salidas de hacienda"}, instal:{n:"Bebidas, molino y alambrados",pl:"Controles de instalaciones"},
   recuento:{n:"Recuento de hacienda",pl:"Recuentos de hacienda"}
 };
-const CATS_BASE = [{id:"vacasPre",nombre:"Vacas preñadas",vientre:true,ev:1},{id:"vacasVac",nombre:"Vacas vacías",ev:0.85},{id:"vacasCria",nombre:"Vacas con cría",ev:1},{id:"vaqPre",nombre:"Vaquillonas preñadas",vientre:true,ev:0.9},{id:"vaq",nombre:"Vaquillonas",ev:0.7},{id:"terneros",nombre:"Terneros/as",ev:0.4},{id:"toros",nombre:"Toros",ev:1.3},{id:"vaqRech",nombre:"Vaquillona rechazo",ev:0.7},{id:"vacaRech",nombre:"Vaca rechazo",ev:0.85},{id:"toroRech",nombre:"Toro rechazo",ev:1.3}];
+const CATS_BASE = [{id:"vacasPre",nombre:"Vacas preñadas",vientre:true,ev:1},{id:"vacasVac",nombre:"Vacas vacías",ev:0.85},{id:"vacasCria",nombre:"Vacas con cría",ev:1},{id:"vaqPre",nombre:"Vaquillonas preñadas",vientre:true,ev:0.9},{id:"vaq",nombre:"Vaquillonas",ev:0.7},{id:"ternM",nombre:"Terneros machos",ev:0.4},{id:"ternH",nombre:"Terneras hembras",ev:0.4},{id:"terneros",nombre:"Terneros/as sin separar",ev:0.4},{id:"toros",nombre:"Toros",ev:1.3},{id:"vaqRech",nombre:"Vaquillona rechazo",ev:0.7},{id:"vacaRech",nombre:"Vaca rechazo",ev:0.85},{id:"toroRech",nombre:"Toro rechazo",ev:1.3}];
 const CATS_RECH = ["vaqRech","vacaRech","toroRech"];
 const MOVS = [["venta","Venta"],["refugo","Refugo"],["compra","Compra"],["trasEnt","Entra de otro campo"],["trasSal","Sale a otro campo"],["cesEnt","Entra por cesión"],["cesSal","Sale por cesión"],["consumo","Consumo"],["otras","Salida (otras causas)"],["lote","Pasa a otro lote"],["traspot","Pasa a otro potrero"]];
 /* una muerte puede ser de varias cabezas (campo "cabezas"); el resto de los registros cuenta 1 */
@@ -298,7 +298,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v74";
+const APP_VER = "rc-v77";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -377,7 +377,13 @@ const matchLote = (e,l) => { const ids=loteIdsDe(e); return ids.length ? ids.inc
 const LOTE_MULTI = new Set(["novedad","pedido","instal","lote","sanidad","entore","tacto","cc","destete","pesada","ia"]);
 const loteMulti = f => LOTE_MULTI.has(f.tipo) || (f.tipo==="hacienda"&&f.mov==="potrero");   // mover de potrero: se pueden marcar varios lotes
 const fLoteIds = f => f.loteIds&&f.loteIds.length ? f.loteIds.filter(loteById) : (f.loteId&&loteById(f.loteId)?[f.loteId]:[]);
-const catsE = (E=estab()) => (E.cats&&E.cats.length?E.cats:CATS_BASE);
+/* pedido de Carlos (08/12/2026): terneros y terneras por separado. "terneros" era la categoría mezclada de antes:
+   se sigue contando, pero en formularios solo aparece si algún lote todavía la tiene cargada. */
+const TERN_NUEVAS = [{id:"ternM",nombre:"Terneros machos",ev:0.4},{id:"ternH",nombre:"Terneras hembras",ev:0.4}];
+const catsE = (E=estab()) => { if(!(E.cats&&E.cats.length)) return CATS_BASE; if(E.cats.some(c=>c.id==="ternM")) return E.cats;
+  const i=E.cats.findIndex(c=>c.id==="terneros"), out=E.cats.slice(); out.splice(i>=0?i:out.length,0,...TERN_NUEVAS); return out; };
+const ternViejo = (E=estab()) => lotesE(E).some(l=>num((l.comp||{}).terneros));
+const catsVis = (E=estab(), l) => catsE(E).filter(c=>c.id!=="terneros" || (l ? num((l.comp||{}).terneros) : ternViejo(E)));
 const sumCats = (l,fn) => catsE().filter(fn).reduce((a,c)=>a+(num((l.comp||{})[c.id])||0),0);
 const cabLote = l => sumCats(l,()=>true);
 const catEv = c => { const v=num(c.ev); if(v!=null) return v; const b=CATS_BASE.find(x=>x.id===c.id); return b?b.ev:1; };
@@ -750,6 +756,7 @@ function formMuerte(f){
   const cat=f.categoria||"ternero";
   return `<h1>Muerte</h1>
   ${fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],cat))}
+  ${cat==="ternero"?fld("Sexo", seg("sexo",[["M","Macho"],["H","Hembra"]],f.sexo),"Para descontarlo de terneros o de terneras."):""}
   ${fld("Cantidad (cabezas)", inp("cabezas",f.cabezas,{type:"number",mode:"numeric",ph:"1"}), num(f.cabezas)>1?"Varias cabezas juntas: la identificación es opcional.":"Para cargar varias muertes juntas (por ejemplo una mortandad), poné la cantidad.")}
   ${idBlock("animal",f,num(f.cabezas)>1?"Animal (opcional)":"Animal")}
   ${lotePick(f)}
@@ -873,7 +880,7 @@ function formTraspot(f){
   const k=stockCalc(), P=stockPotrero(k), totP=n=>{ const r=P.filas.find(x=>n===SINPOT?x.g.sin:(!x.g.sin&&norm(x.g.p)===norm(n))); return r?r.tot:0; };
   const ops=[...potrerosE(), ...P.filas.filter(x=>!x.g.sin).map(x=>x.g.p)].filter((n,i,a)=>a.findIndex(y=>norm(y)===norm(n))===i).sort((a,b)=>(totP(b)>0)-(totP(a)>0)||a.localeCompare(b,"es",{numeric:true}));
   if(totP(SINPOT)>0) ops.push(SINPOT);
-  const {out}=stockEnPotrero(f.potreroDesde), C=catsE(), cats=[...C.filter(c=>out[c.id]>0),...C.filter(c=>!(out[c.id]>0))];   // todas las categorías; primero las que hay en ese potrero
+  const {out}=stockEnPotrero(f.potreroDesde), C=catsE().filter(c=>c.id!=="terneros"||out[c.id]>0), cats=[...C.filter(c=>out[c.id]>0),...C.filter(c=>!(out[c.id]>0))];   // todas las categorías; primero las que hay en ese potrero
   const Ls=f.potreroDesde&&f.categoria?tpLotes(f):[];
   return `<h1>${f._mover?"Mover animales de potrero":"Entradas y salidas de hacienda"}</h1>
   ${f._mover?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
@@ -899,7 +906,7 @@ function formHacienda(f){
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
   return `<h1>Entradas y salidas de hacienda</h1>
   ${fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
-  ${fld("Categoría", chipsPick("categoria",catsE().map(c=>c.nombre),f.categoria))}
+  ${fld("Categoría", chipsPick("categoria",catsVis().map(c=>c.nombre),f.categoria))}
   <div class="row2">${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}${fld("Kg totales", inp("kg",f.kg,{type:"number",mode:"decimal",ph:"Balanza"}))}</div>
   ${fld("Peso promedio (kg)", inp("pesoProm",f.pesoProm,{type:"number",mode:"decimal",ph:"Si no hay kg totales"}))}
   ${f.mov==="lote"?fld("Lote de origen (de dónde salen)",lotePick(f,true)):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
@@ -1414,7 +1421,7 @@ function camposResumen(E=estab()){
 }
 function renderCamposEmp(){
   const E=estab(), C=camposE(E), P=potrerosE(E), R=camposResumen(E);
-  const fila=o=>`<div class="item"><span class="grow"><b>${o.c?esc(o.c.nombre):"Sin campo asignado"}</b><span class="small muted" style="display:block">${o.pots.length} potrero${o.pots.length===1?"":"s"}${o.ha?" · "+f1(o.ha)+" ha":""} · ${f0(o.cab)} cab · ${f1(o.ev)} EV${o.ha?" · "+f1(o.cab/o.ha)+" cab/ha · "+f1(o.ev/o.ha)+" EV/ha":""}</span>${o.pots.length?`<span class="small" style="display:block">Potreros: ${o.pots.map(esc).join(", ")}</span>`:""}</span>${o.c?`<button class="chip" data-campoed="${esc(o.c.id)}">Cambiar nombre</button>${o.pots.length?"":`<button class="chip bad" data-campodel="${esc(o.c.id)}">Quitar</button>`}`:""}</div>`;
+  const fila=o=>`<div class="item"><span class="grow"><b>${o.c?esc(o.c.nombre):"Sin campo asignado"}</b><span class="small muted" style="display:block">${o.pots.length} potrero${o.pots.length===1?"":"s"}${o.ha?" · "+f1(o.ha)+" ha":""} · ${f0(o.cab)} cab · ${f1(o.ev)} EV${o.ha?" · "+f1(o.cab/o.ha)+" cab/ha · "+f1(o.ev/o.ha)+" EV/ha":""}</span>${o.pots.length?`<span class="small" style="display:block">${o.pots.map(n=>esc(/^\d+$/.test(n)?"Potrero "+n:n)).join(", ")}</span>`:""}</span>${o.c?`<button class="chip" data-campoed="${esc(o.c.id)}">Cambiar nombre</button><button class="chip bad" data-campodel="${esc(o.c.id)}">Borrar</button>`:""}</div>`;
   return `<h2>Campos de ${esc(E.nombre)}</h2>
   <div class="card"><p class="small muted" style="margin-top:0">${esc(E.nombre)} es la empresa. Si tiene más de un campo, cargalos acá y asigná cada potrero a su campo. El stock, los índices y los usuarios siguen siendo de toda la empresa; en Lotes y en el Stock se ve todo separado por campo.</p>
     ${C.length?`<div class="list">${R.out.map(fila).join("")}${R.sin.pots.length?fila(R.sin):""}</div>${R.sinPot?`<p class="small muted">Además hay ${f0(R.sinPot)} cabezas en lotes sin potrero.</p>`:""}`:`<p class="muted">Todavía no hay campos cargados: todo cuenta como un solo campo. Agregá el primero (por ejemplo el campo principal) y después el segundo.</p>`}
@@ -1557,8 +1564,8 @@ function stockCalc(E,hasta){
     }
     const desde=l?(l.stockTs||""):(tsMin||"");   // lote con fecha de conteo: solo lo cargado después; sin fecha: todo
     if(desde && !((e.fecha||"")>desde)) return;
-    if(t==="parto" && e.estado!=="muerto"){ campo="nac"; n=1; cat=catDe("ternero",l); }
-    else if(t==="muerte"){ campo="mue"; n=num(e.cabezas)||1; cat=catDe(e.categoria||"",l); }
+    if(t==="parto" && e.estado!=="muerto"){ campo="nac"; n=1; const sx=e.sexo==="H"?"ternH":e.sexo==="M"?"ternM":null; cat=sx&&R[sx]?sx:catDe("ternero",l); }
+    else if(t==="muerte"){ campo="mue"; n=num(e.cabezas)||1; const sx=e.categoria==="ternero"?(e.sexo==="H"?"ternH":e.sexo==="M"?"ternM":null):null; cat=sx&&R[sx]?sx:catDe(e.categoria||"",l); }
     else if(t==="hacienda" && (SALIDAS.includes(e.mov)||ENTRADAS.includes(e.mov))){ campo=SALIDAS.includes(e.mov)?"sal":"ent"; n=num(e.cabezas)||0; cat=catDe(e.categoria||"",l,true); }
     if(!campo||!n) return;
     R[cat][campo]+=n;
@@ -1871,6 +1878,55 @@ function informeXlsx(inf){
     ["xl/styles.xml",styles],
     ["xl/worksheets/sheet1.xml",sheet]
   ]);
+}
+
+/* ----- respaldo completo: todos los datos del establecimiento en un Excel (pedido de Carlos, 8/12/2026) ----- */
+function libroXlsx(hojas){
+  const col=i=>{ let s=""; i++; while(i){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=(i-m-1)/26; } return s; };
+  const cel=(v,ref,st)=>{ if(v===""||v==null) return ""; if(typeof v==="number"&&isFinite(v)) return `<c r="${ref}" s="${st}"><v>${v}</v></c>`;
+    if(typeof v==="object") v=JSON.stringify(v); return `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${xEsc(String(v).slice(0,32000))}</t></is></c>`; };
+  const xml=h=>{ const W=h.cols.map(c=>Math.min(40,Math.max(10,String(c).length+2)));
+    h.filas.forEach(f=>f.forEach((v,i)=>{ if(i<W.length) W[i]=Math.min(60,Math.max(W[i],String(typeof v==="object"&&v?JSON.stringify(v):v??"").length*0.9+2)); }));
+    const rows=[`<row r="1">${h.cols.map((c,i)=>cel(c,col(i)+1,1)).join("")}</row>`].concat(h.filas.map((f,j)=>`<row r="${j+2}">${f.map((v,i)=>cel(v,col(i)+(j+2),2)).join("")}</row>`));
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${W.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.round(w)}" customWidth="1"/>`).join("")}</cols><sheetData>${rows.join("")}</sheetData></worksheet>`; };
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF063537"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const nom=h=>h.nombre.replace(/[\\\/?*\[\]:]/g," ").slice(0,31);
+  return zipGuardar([
+    ["[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ["_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h,i)=>`<sheet name="${xEsc(nom(h))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${hojas.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml",styles],
+    ...hojas.map((h,i)=>[`xl/worksheets/sheet${i+1}.xml`,xml(h)])
+  ]);
+}
+function tablaDe(lista, primero){
+  const plano=o=>{ const out={}; Object.entries(o||{}).forEach(([k,v])=>{ if(v&&typeof v==="object"&&!Array.isArray(v)) Object.entries(v).forEach(([k2,v2])=>out[k+"."+k2]=v2); else out[k]=v; }); return out; };
+  const P=lista.map(plano), cols=[...primero.filter(c=>P.some(r=>r[c]!=null&&r[c]!=="")) ];
+  P.forEach(r=>Object.keys(r).forEach(k=>{ if(!cols.includes(k)) cols.push(k); }));
+  if(!cols.length) return {cols:["Sin datos cargados"], filas:[]};
+  return {cols, filas:P.map(r=>cols.map(c=>r[c]))};
+}
+function respaldoCompleto(){
+  const E=estab(), nombre=E.nombre||S.set.estab;
+  const ev=Object.values(S.R).filter(r=>r.clase!=="config" && !r.borrado && r.estab===S.set.estab).sort((a,b)=>String(a.fecha||"").localeCompare(String(b.fecha||"")));
+  const R=tablaDe(ev.map(r=>({...r,campana:campOf(r)})),["fecha","tipo","campana","animal","ident","madre","sexo","categoria","potrero","lote","cabezas","resultado","detalle","operario","obs"]);
+  const L=tablaDe((E.lotes||[]).filter(l=>!l.borrado),["nombre","potrero","campo","cabezas"]);
+  const Po=tablaDe((E.potreros||[]),["nombre","ha","campo"]);
+  const cfg=Object.values(S.R).filter(r=>r.estab===S.set.estab);
+  const js=JSON.stringify({app:"rodeo-cria",version:APP_VER,estab:S.set.estab,nombre,fecha:nowLocal(),registros:cfg}), trozos=[];
+  for(let i=0;i<js.length;i+=30000) trozos.push([trozos.length+1,js.slice(i,i+30000)]);
+  const hojas=[
+    {nombre:"Leeme", cols:["Respaldo completo · "+nombre], filas:[[`Generado el ${fmtD(todayStr())}${S.set.operario?" por "+S.set.operario:""} · versión ${APP_VER}`],[`${ev.length} registros · ${L.filas.length} lotes · ${Po.filas.length} potreros`],[`Sin subir al servidor en este celular: ${Object.keys(S.outbox).length}`],[""],["Registros: todo lo cargado (partos, tactos, movimientos, recorridas, pedidos, auditorías…), una fila por registro."],["Lotes y Potreros: cómo está armado el campo hoy."],["Respaldo (no tocar): copia exacta de todo, para poder recuperar los datos si hiciera falta."]]},
+    {nombre:"Registros", ...R},
+    {nombre:"Lotes", ...L},
+    {nombre:"Potreros", ...Po},
+    {nombre:"Respaldo (no tocar)", cols:["parte","datos"], filas:trozos}
+  ];
+  const blob=libroXlsx(hojas), slug=String(nombre).normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const file=new File([blob],`Respaldo-${slug}-${todayStr()}.xlsx`,{type:blob.type});
+  const titulo="Respaldo completo · "+nombre, puede=!!(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}));
+  hojaCompartir(file,blob,titulo,puede);
 }
 /* ----- compartir: abre el menú de compartir del celular (WhatsApp, etc.) con el archivo ----- */
 function descargarArch(blob,nombre){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000); }
@@ -2357,7 +2413,7 @@ function formLoteEd(l){
     <div class="row2">${fld("Fecha de entrada",`<input type="date" id="le-ingreso" value="${l.ingreso||""}">`)}${fld("Salida prevista",`<input type="date" id="le-salida" value="${l.salida||""}">`)}</div>
     <div class="lbl" style="margin:6px 0">Cabezas por categoría</div>
     ${fld("Fecha del conteo",`<input type="date" id="le-fechastock" value="${esc(l._fechaStock ?? (l.stockTs ? l.stockTs.slice(0,10) : (l._nuevo ? todayStr() : "")))}">`,"Desde esta fecha el stock suma nacimientos y entradas y resta muertes y salidas. Si cambiás las cabezas, pasa a ser hoy.")}
-    <div class="row2">${catsE().map(c=>fld(esc(c.nombre),`<input type="number" inputmode="numeric" id="le-c-${c.id}" value="${(l.comp||{})[c.id]??""}">`)).join("")}</div>
+    <div class="row2">${catsVis(estab(),l).map(c=>fld(esc(c.nombre),`<input type="number" inputmode="numeric" id="le-c-${c.id}" value="${(l.comp||{})[c.id]??""}">`)).join("")}</div>
     ${fld("Nota para el operario",`<textarea id="le-obs" placeholder="Ej. revisar la aguada del fondo">${esc(l.obs||"")}</textarea>`)}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn solid" data-lsave="1">Guardar lote</button><button class="btn" data-lcancel="1">Cancelar</button>${l._nuevo?"":`<button class="btn danger" data-ldel="1">Quitar lote</button>`}</div></div>`;
 }
@@ -2365,7 +2421,7 @@ function autoNomLote(pot){ const E=estab(), base="Potrero "+pot; let n=base, i=2
 function guardarLote(){
   const l=S.loteEd, n=$("#le-nombre").value.trim(), pot=$("#le-potrero").value.trim(), haP=$("#le-hapot").value.trim();
   if(!n){
-    const conCab=catsE().some(c=>num($("#le-c-"+c.id).value));
+    const conCab=catsE().some(c=>num(($("#le-c-"+c.id)||{}).value));
     if(!l._nuevo){ toast("Poné un nombre al lote (o tocá Quitar lote)"); return; }
     if(!pot){ toast("Poné el potrero"); return; }
     if(conCab){ $("#le-nombre").value=autoNomLote(pot); return guardarLote(); }   // potrero con animales y sin lote: el lote toma el nombre del potrero
@@ -2375,7 +2431,7 @@ function guardarLote(){
   if(pot){ const r0=potRec(pot); if(haP!==""||!r0) potGuardar(pot, haP!==""?haP:null); }
   const E=estab(); E.lotes=E.lotes||[];
   if(E.lotes.some(x=>x.id!==l.id&&!x.borrado&&norm(x.nombre)===norm(n))){ toast("Ya hay un lote con ese nombre"); return; }
-  const comp={}; catsE(E).forEach(c=>{ const v=num($("#le-c-"+c.id).value); if(v) comp[c.id]=v; });
+  const comp={}; catsE(E).forEach(c=>{ const v=num(($("#le-c-"+c.id)||{}).value); if(v) comp[c.id]=v; });
   const r={id:l.id,nombre:n,potrero:$("#le-potrero").value.trim(),parcela:$("#le-parcela").value.trim(),haParcela:num($("#le-haparcela").value),ha:num($("#le-ha").value),pastura:$("#le-pastura").value.trim(),cargaMax:num($("#le-cargamax").value),aguadas:$("#le-aguadas").value.trim(),ingreso:$("#le-ingreso").value,salida:$("#le-salida").value,comp,obs:$("#le-obs").value.trim()};
   if($("#le-corral").checked) r.corral=true;
   { const mc=num(($("#le-mtscom")||{}).value); if(mc!=null) r.mtsCom=mc; }
@@ -2411,6 +2467,7 @@ function renderAjustes(){
   ${renderBases()}
   ${editorMetas()}
   <div class="card"><h3 style="margin-top:0">Instalar en el celular</h3><p class="small" style="margin:0 0 8px">${textoInstalar()}</p>${INST.evento&&!instalada()?`<button class="btn solid block" data-instalar="1">Instalar</button>`:""}</div>
+  <div class="card"><h3 style="margin-top:0">Respaldo de mis datos</h3><p class="small" style="margin:0 0 8px">Baja <b>todo</b> lo cargado en ${esc(E.nombre)} en un Excel (registros, lotes y potreros) para guardarlo en tu celular, mail o WhatsApp. Conviene hacerlo una vez por mes.</p><button class="btn solid block" data-respaldo="1">Descargar todos mis datos (Excel)</button></div>
   <p class="small muted">Registros en este celular: ${eventos().length} · sin subir: ${Object.keys(S.outbox).length}${S.lastSync?` · última sincronización: ${new Date(S.lastSync).toLocaleString("es-AR")}`:""}</p>`;
 }
 /* ----- campos y códigos (solo administrador) ----- */
@@ -3597,7 +3654,7 @@ document.addEventListener("click", e=>{
   if(d.vercampo!==undefined){ S.set.verCampo=d.vercampo; persist(); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.campoadd){ const n=$("#campo-nuevo").value.trim(); if(!n) return toast("Poné el nombre del campo"); const E=estab(); if(camposE(E).some(c=>norm(c.nombre)===norm(n))) return toast("Ese campo ya está"); E.campos=(E.campos||[]).slice(); E.campos.push({id:"c-"+Date.now().toString(36),nombre:n}); saveEstab(E); const y=window.scrollY; render(); window.scrollTo(0,y); toast("Campo agregado"); return; }
   if(d.campoed){ const E=estab(), c=camposE(E).find(x=>x.id===d.campoed); if(!c) return; const n=(prompt("Nombre del campo",c.nombre)||"").trim(); if(!n||n===c.nombre) return; E.campos=(E.campos||[]).map(x=>x.id===c.id?{...x,nombre:n}:x); saveEstab(E); render(); toast("Nombre guardado"); return; }
-  if(d.campodel){ const E=estab(); E.campos=(E.campos||[]).filter(x=>x.id!==d.campodel); E.potreros=(E.potreros||[]).map(x=>{ if(x.campo!==d.campodel) return x; const y={...x}; delete y.campo; return y; }); if(S.set.verCampo===d.campodel){ S.set.verCampo=""; persist(); } saveEstab(E); render(); toast("Campo quitado"); return; }
+  if(d.campodel){ if(!armar(b,"¿Borrar?")) return; const E=estab(); E.campos=(E.campos||[]).filter(x=>x.id!==d.campodel); E.potreros=(E.potreros||[]).map(x=>{ if(x.campo!==d.campodel) return x; const y={...x}; delete y.campo; return y; }); if(S.set.verCampo===d.campodel){ S.set.verCampo=""; persist(); } saveEstab(E); render(); toast("Campo borrado: sus potreros y animales quedan en \"Sin campo asignado\""); return; }
   if(d.verpot){ S.set.verPot=d.verpot; persist(); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.set!==undefined){
     const k=d.set, v=d.v;
@@ -3635,6 +3692,7 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
   if(d.recmes!==undefined){ S.recMes=d.recmes; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.fper){ const n=Number(d.fper); S.filt.desde=n?desdeDias(n):""; S.filt.hasta=""; S.why=null; render(); return; }
   if(d.csv){ csv(filtrar(S.filt)); return; }
+  if(d.respaldo){ try{ respaldoCompleto(); }catch(err){ console.error(err); toast("No se pudo armar el respaldo"); } return; }
   if(d.flote!==undefined){ const F=S.filt; if(!d.flote){ F.lotes=[]; F.lote=""; } else { const a=(F.lotes||[]).slice(); if(F.lote&&!a.includes(F.lote)) a.push(F.lote); F.lote=""; const i=a.indexOf(d.flote); i>=0?a.splice(i,1):a.push(d.flote); F.lotes=a; } S.why=null; render(); return; }
   if(d.ft){ const T=S.filt.tipos; const i=T.indexOf(d.ft); i>=0?T.splice(i,1):T.push(d.ft); S.why=null; render(); return; }
   if(d.ask){ preguntar(); return; }
