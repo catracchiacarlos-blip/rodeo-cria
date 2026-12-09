@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v114";
+const APP_VER = "rc-v115";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -426,7 +426,7 @@ function pesoAlMover(r){
   const wm = num(r.pesoProm) || (num(r.kgTot)?num(r.kgTot)/n:null) || val(po); if(!wm) return;
   _stk={t:0,k:null}; const x=stockLote(ld), hb=Math.max(0,x?x.actual:cabLote(ld)), wd=val(pd);
   const nuevo = wd!=null&&hb>0 ? (wd*hb+wm*n)/(hb+n) : wm;
-  r.pesoMov=Math.round(wm*10)/10;
+  r.pesoMov=Math.round(wm*10)/10; r.pesoDestAnt={peso:ld.peso??null,pesoFecha:ld.pesoFecha??null,gdp:ld.gdp??null,nuevo:Math.round(nuevo*10)/10};
   const E=estab(); E.lotes=(E.lotes||[]).map(l=>l.id!==ld.id?l:{...l, peso:Math.round(nuevo*10)/10, pesoFecha:(r.fecha||todayStr()).slice(0,10), ...(num(l.gdp)==null&&po&&po.g!=null?{gdp:po.g}:{})});
   saveEstab(E); _stk={t:0,k:null};
 }
@@ -448,6 +448,8 @@ function pesoDeMovs(l){
   let kg=0, n=0, f=""; M.forEach(e=>{ const c=num(e.cabezas)||0, w=num(e.pesoMov)||num(e.pesoProm)||(num(e.kgTot)&&c?num(e.kgTot)/c:null); if(w&&c){ kg+=w*c; n+=c; if((e.fecha||"")>f) f=e.fecha; } });
   return n ? {p:kg/n, f:f.slice(0,10)} : null;
 }
+/* 09/12/2026: si una fecha quedó con año de 2 dígitos (26/11/26 → 0026-11-26) se toma como 2026; antes daba 730.000 días y el peso estimado se disparaba */
+const fixY = s => typeof s==="string"&&/^00\d\d-/.test(s) ? "20"+s.slice(2) : s;
 const pesoLote = l => { if(!l) return null; let p=num(l.peso), fm=null; if(p==null){ const m=pesoDeMovs(l); if(!m) return null; p=m.p; fm=m.f; }
   const f=fm||l.pesoFecha||(l.stockTs||"").slice(0,10)||null, g=num(l.gdp), d=f?Math.max(0,Math.round((Date.parse(todayStr()+"T12:00")-Date.parse(f+"T12:00"))/864e5)):null;  /* días de calendario */
   return {p, f, g, d, hoy: g!=null&&d!=null ? p+g*d : null}; };
@@ -572,6 +574,7 @@ function estab(){
   if(!r.plan) r.plan=JSON.parse(JSON.stringify(PLAN_BASE));
   if(!r.metas) r.metas={...METAS_BASE};
   if(!r.campanas) r.campanas={};
+  (r.lotes||[]).forEach(l=>["stockTs","pesoFecha","ingreso","salida"].forEach(k=>{ if(l[k]) l[k]=fixY(l[k]); }));
   return r;
 }
 function saveEstab(r){ r.detalle = r.nombre; put(r); }
@@ -1479,7 +1482,7 @@ async function instalar(){
 function rowEv(e){
   const t=e.tipo==="hacienda"&&e.mov==="lote"?((()=>{ const lo=e.loteId&&loteById(e.loteId); return lo&&esCorral(lo); })()?"Pase entre corrales":"Pase entre lotes"):(TIPOS[e.tipo]?.n||e.tipo), d=detEv(e);
   const pend=S.outbox[e.id];
-  return `<div class="item"><span class="grow"><b>${t}${e.potrero?` <span class="small muted">· ${esc(e.potrero)}</span>`:""}</b><span class="small muted">${esc(d)}</span></span><span class="small muted" style="text-align:right">${fmtDT(e.fecha).slice(-5)}${pend?`<br><span class="chip warn">sin subir</span>`:""}</span>${e.tipo==="recuento"?`<button class="chip bad" data-del="${e.id}">Quitar</button>`:`<button class="chip" data-edit="${e.id}">Editar</button>`}</div>`;
+  return `<div class="item"><span class="grow"><b>${t}${e.potrero?` <span class="small muted">· ${esc(e.potrero)}</span>`:""}</b><span class="small muted">${esc(d)}</span></span><span class="small muted" style="text-align:right">${fmtDT(e.fecha).slice(-5)}${pend?`<br><span class="chip warn">sin subir</span>`:""}</span>${e.tipo==="recuento"?`<button class="chip bad" data-del="${e.id}">Quitar</button>`:`<button class="chip" data-edit="${e.id}">Editar</button>`}${e.tipo==="hacienda"&&e.mov==="lote"?`<button class="chip bad" data-del="${e.id}">Borrar</button>`:""}</div>`;
 }
 function detEv(e){
   let d="";
@@ -2582,7 +2585,7 @@ function formLoteEd(l){
     ${fld("Aguadas",`<input type="text" id="le-aguadas" value="${esc(l.aguadas||"")}" placeholder="Ej. molino y 2 bebederos">`)}
     <div class="row2">${fld("Fecha de entrada",`<input type="date" id="le-ingreso" value="${l.ingreso||""}">`)}${fld("Salida prevista",`<input type="date" id="le-salida" value="${l.salida||""}">`)}</div>
     <div class="lbl" style="margin:6px 0">Cabezas por categoría</div>
-    ${fld("Fecha del conteo",`<input type="date" id="le-fechastock" value="${esc(l._fechaStock ?? (l.stockTs ? l.stockTs.slice(0,10) : (l._nuevo ? todayStr() : "")))}">`,"Desde esta fecha el stock suma nacimientos y entradas y resta muertes y salidas. Si cambiás las cabezas, pasa a ser hoy.")}
+    ${fld("Fecha del conteo",`<input type="date" id="le-fechastock" min="2000-01-01" value="${esc(l._fechaStock ?? (l.stockTs ? l.stockTs.slice(0,10) : (l._nuevo ? todayStr() : "")))}">`,"Desde esta fecha el stock suma nacimientos y entradas y resta muertes y salidas. Si cambiás las cabezas, pasa a ser hoy.")}
     ${(()=>{ const inpC=c=>fld(esc(c.nombre),`<input type="number" inputmode="numeric" id="le-c-${c.id}" value="${(l.comp||{})[c.id]??""}">`);
       const F=catsVis(estab(),l).filter(c=>c.feedlot), C=catsVis(estab(),l).filter(c=>!c.feedlot);
       const gF=`<div class="lbl" style="margin:6px 0 2px">Feedlot</div><div class="row2">${F.map(inpC).join("")}</div>`, gC=`<div class="lbl" style="margin:6px 0 2px">Cría</div><div class="row2">${C.map(inpC).join("")}</div>`;
@@ -2608,7 +2611,7 @@ function guardarLote(){
   const r={id:l.id,nombre:n,potrero:$("#le-potrero").value.trim(),parcela:$("#le-parcela").value.trim(),haParcela:num($("#le-haparcela").value),ha:num($("#le-ha").value),pastura:$("#le-pastura").value.trim(),cargaMax:num($("#le-cargamax").value),aguadas:$("#le-aguadas").value.trim(),ingreso:$("#le-ingreso").value,salida:$("#le-salida").value,comp,obs:$("#le-obs").value.trim()};
   if($("#le-corral").checked) r.corral=true;
   { const mc=num(($("#le-mtscom")||{}).value); if(mc!=null) r.mtsCom=mc; }
-  const i=E.lotes.findIndex(x=>x.id===l.id), old=i>=0?E.lotes[i]:null, fIn=($("#le-fechastock").value||"");
+  const i=E.lotes.findIndex(x=>x.id===l.id), old=i>=0?E.lotes[i]:null, fIn=fixY($("#le-fechastock").value||"");
   const pesoIn=num(($("#le-peso")||{}).value), gdpIn=num(($("#le-gdp")||{}).value);
   if(pesoIn!=null) r.peso=pesoIn; if(gdpIn!=null) r.gdp=gdpIn;
   let ts=old&&old.stockTs||"";
@@ -3869,7 +3872,10 @@ document.addEventListener("click", e=>{
   if(d.back){ S.vozPend=null; if(VOZ.on) try{ VOZ.rec.stop(); }catch(_){ } S.f=null; S.editId=null; S.view="home"; render(); return; }
   if(d.save){ guardar(); return; }
   if(d.edit){ editar(d.edit); return; }
-  if(d.del){ if(!armar(b,"Tocá de nuevo para borrar")) return; const r=S.R[d.del]; if(r){ r.borrado=true; put(r); } S.serie=S.serie.filter(x=>x!==d.del); if(S.editId===d.del){ S.f=null; S.editId=null; S.view="home"; } toast("Borrado"); render(); return; }
+  if(d.del){ if(!armar(b,"Tocá de nuevo para borrar")) return; const r=S.R[d.del]; if(r){ r.borrado=true; put(r);
+      /* pase borrado: el corral de destino vuelve al peso que tenía antes del pase (si nadie lo cambió después) */
+      const a=r.pesoDestAnt, ld=a&&r.loteDestId&&loteById(r.loteDestId); if(ld&&num(ld.peso)===a.nuevo){ const E=estab(); E.lotes=(E.lotes||[]).map(l=>{ if(l.id!==ld.id) return l; const o={...l}; ["peso","pesoFecha","gdp"].forEach(k=>{ if(a[k]==null) delete o[k]; else o[k]=a[k]; }); return o; }); saveEstab(E); }
+      _stk={t:0,k:null}; } S.serie=S.serie.filter(x=>x!==d.del); if(S.editId===d.del){ S.f=null; S.editId=null; S.view="home"; } toast("Borrado"); render(); return; }
   if(d.sub){ if(d.sub!==S.sub){ S.subHist=(S.subHist||[]).filter(x=>x!==d.sub); S.subHist.push(S.sub); if(S.subHist.length>20) S.subHist.shift(); } S.sub=d.sub; S.subPedida=true; render(); window.scrollTo(0,0); return; }
   if(d.subback){ const h=S.subHist||[]; let v=h.pop(); while(v===S.sub) v=h.pop(); S.sub=v||"resumen"; S.subPedida=true; render(); window.scrollTo(0,0); return; }
   if(d.lkback){ S.lockH=null; render(); return; }
