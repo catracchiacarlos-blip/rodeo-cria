@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v130";
+const APP_VER = "rc-v131";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -2208,12 +2208,13 @@ function actividadCard(){
     return `<div class="kpis" style="margin-bottom:10px">${g||c?t(g,"Última auditoría general")+t(c,"Última recorrida de corrales"):""}${tS}</div>`; })();
   return `<div class="card" id="actividad"><h3 style="margin-top:0">Actividad${modoFiltro()?` · ${modoFiltro()==="feedlot"?"Feedlot":"Cría"}`:""}</h3>${audK}
     ${chipsNov()}
-    ${!verNov()?`<p class="small muted" style="margin:0">Tocá un período para ver lo que se cargó.</p>`:L.length||nAud||nStk?`<div class="chips" style="margin-bottom:8px">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="chip">${f0(n)} ${esc(lbl(k))}</span>`).join("")}${nAud?`<span class="chip">${nAud} auditoría${nAud>1?"s":""} de feedlot</span>`:""}${nStk?`<span class="chip">${nStk} registro${nStk>1?"s":""} de stock y MS</span>`:""}</div>
-    <div class="list">${L.slice(0,60).map(e=>{ let h=rowEv(e).replace(`>${fmtDT(e.fecha).slice(-5)}`,`>${fmtDT(e.fecha)}`);
+    ${!verNov()?`<p class="small muted" style="margin:0">Tocá un período para ver lo que se cargó.</p>`:L.length||nAud||nStk?`<div class="chips" style="margin-bottom:8px">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="chip ${(S.actTipos||[]).includes(k)?"ok":""}" data-acttipo="${k}">${f0(n)} ${esc(lbl(k))}</button>`).join("")}${nAud?`<span class="chip">${nAud} auditoría${nAud>1?"s":""} de feedlot</span>`:""}${nStk?`<span class="chip">${nStk} registro${nStk>1?"s":""} de stock y MS</span>`:""}</div>
+    ${(()=>{ const sel=(S.actTipos||[]).filter(k=>cnt[k]); return sel.length?"":`<p class="small muted" style="margin:0">Tocá un tipo (pesadas, recuentos…) para ver el detalle.</p>`; })()}
+    <div class="list">${L.filter(e=>(S.actTipos||[]).includes(e.tipo)).slice(0,60).map(e=>{ let h=rowEv(e).replace(`>${fmtDT(e.fecha).slice(-5)}`,`>${fmtDT(e.fecha)}`);
       if(e.tipo==="pedido"){ const ok=e.resultado==="hecho";   // estado del pedido bien visible (09/12/2026)
         h=h.replace(`<b>${TIPOS.pedido.n}`,`<b>${TIPOS.pedido.n} ${ok?'<span class="chip ok">Hecho</span>':'<span class="chip warn">Pendiente</span>'}${e.valor==="urgente"?' <span class="chip bad">Urgente</span>':""}`)
              .replace(`<button class="chip" data-edit="${e.id}">`,`${ok?"":`<button class="chip ok" data-pedhecho="${e.id}">Hecho</button>`}<button class="chip" data-edit="${e.id}">`); }
-      return h; }).join("")}</div>${L.length>60?`<p class="small muted">Se muestran los últimos 60. El detalle completo está en Oficina → Resumen.</p>`:""}`
+      return h; }).join("")}</div>${L.filter(e=>(S.actTipos||[]).includes(e.tipo)).length>60?`<p class="small muted">Se muestran los últimos 60. El detalle completo está en Oficina → Resumen.</p>`:""}`
     :`<p class="muted" style="margin:0">No se cargó nada en ${p[1].toLowerCase()}${modoFiltro()?" en "+(modoFiltro()==="feedlot"?"feedlot":"cría"):""}.${modoFiltro()?" Probá con Todo arriba.":""}</p>`}</div>`;
 }
 /* último stock de alimento (Stock y MS de Feedlot) en Resumen general, debajo de Actividad (09/12/2026) */
@@ -4046,6 +4047,7 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
   if(d.share){ copiar(textoShare(d.share)); return; }
   if(d.inf){ compartirInforme(d.inf,d.fmt||"pdf"); return; }
   if(d.pdf){ pdfShare(d.pdf); return; }
+  if(d.acttipo){ const a=(S.actTipos||[]).slice(), i=a.indexOf(d.acttipo); i>=0?a.splice(i,1):a.push(d.acttipo); S.actTipos=a; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.novper!==undefined){ S.novPer=d.novper||null; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.recmes!==undefined){ S.recMes=d.recmes; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.fper){ const n=Number(d.fper); S.filt.desde=n?desdeDias(n):""; S.filt.hasta=""; S.why=null; render(); return; }
