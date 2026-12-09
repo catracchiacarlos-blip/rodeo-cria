@@ -301,7 +301,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v82";
+const APP_VER = "rc-v83";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -345,7 +345,7 @@ const S = {
 let saveT;
 /* no redibujar la pantalla mientras alguien está cargando datos */
 function editandoAhora(){ const a=document.activeElement; return !!(a && a.closest && a.closest("#app") && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.id!=="buscar" && !a.readOnly); }
-function ocupado(){ return S.view==="form" || (S.tab==="feedlot" && typeof FX!=="undefined" && !!FX.form && (FX.v==="general"||FX.v==="corrales") && editandoAhora()) || (!!S.loteEd && S.tab==="oficina" && S.sub==="lotes") || editandoAhora(); }
+function ocupado(){ return S.view==="form" || (S.tab==="feedlot" && typeof FX!=="undefined" && !!FX.form && (FX.v==="general"||FX.v==="corrales"||FX.v==="stock") && editandoAhora()) || (!!S.loteEd && S.tab==="oficina" && S.sub==="lotes") || editandoAhora(); }
 function renderSiSePuede(){ if(ocupado()){ S.renderPend=true; renderSync(); } else { S.renderPend=false; render(); } }
 document.addEventListener("focusout", ()=>{ setTimeout(()=>{ if(S.renderPend && !ocupado()){ const y=window.scrollY; S.renderPend=false; render(); window.scrollTo(0,y); } },300); });
 function persist(){ clearTimeout(saveT); saveT=setTimeout(()=>{ store.set("R",S.R); store.set("outbox",S.outbox); store.set("set",S.set); store.set("lastSync",S.lastSync); store.set("unl",S.unl); store.set("loteEd",S.loteEd||null); store.set("base",S.base); },150); }
@@ -3330,6 +3330,10 @@ const FX_GENERAL = [
   {id:"manejo", title:"Manejo y bienestar", items:[
     ["plan_sanitario","Cumplimiento del plan sanitario"],["pesadas","Pesadas según protocolo"],["protocolo_carga","Protocolo de carga"],["protocolo_arribo","Protocolo de arribo"]]}  /* 09/12/2026: reemplaza a "Hospital" */
 ];
+/* Stock y MS (pedido de Carlos, 09/12/2026): stock en toneladas y % de materia seca de cada insumo.
+   Se guarda como registro clase "config", tipo "stockms" (no es una auditoría: no lleva puntaje). */
+const FX_STOCK = [["maiz_grano","Maíz grano"],["silo_maiz","Silo de maíz"],["pellet_soja","Pellet de soja"],["nucleo","Núcleo"]];
+const fxStocks = () => Object.values(S.R).filter(r=>r.tipo==="stockms"&&!r.borrado&&r.estab===S.set.estab).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")||(b.creado||"").localeCompare(a.creado||""));
 const FX_PEN = [
   ["estado_corral","Estado del corral"],["pista","Pista de alimentación"],["comederos","Estado de comederos"],["remanentes","Lectura de comedero (remanentes)"],
   ["desperdicio","Desperdicio"],["bebida","Bebida"],["espacio","Metros de comedero por cabeza"],["orden","Orden y limpieza"],
@@ -3401,6 +3405,7 @@ function fxMtsCorral(id, mts){ const E=estab(); E.lotes=(E.lotes||[]).map(l=>l.i
 function fxBlank(aud){
   const base={aud, escala:5, fecha:todayStr(), realizo:fxLs.get("realizo")||"", auditor:fxLs.get("auditor")||S.set.operario||"", obs:""};
   if(aud==="general") return {...base, items:{}, nums:{}};
+  if(aud==="stock") return {...base, insumos:{}};
   return {...base, corrales:fxCorrales().map(l=>{ const cab=fxCabCorral(l); return {corral:l.nombre, loteId:l.id, items:{}, mts:num(l.mtsCom), animales:cab||null}; })};
 }
 const fxDraftKey = aud => "draft-"+S.set.estab+"-"+aud;
@@ -3438,6 +3443,26 @@ function fxFormGeneral(){
     ${sec.items.map(([k,l])=>`<div class="fxitem"><div class="fxl">${esc(l)}</div>${fxSeg("items."+k,f.items[k]??null,e)}</div>`).join("")}</div>`).join("")}
   ${fld("Observaciones",`<textarea data-fxf="obs" placeholder="Qué se vio, qué se acordó corregir">${esc(f.obs)}</textarea>`)}`;
 }
+function fxFormStock(){
+  const f=FX.form; f.insumos=f.insumos||{};
+  return `<button class="back" data-fxgo="inicio">← Volver</button><h1 style="margin-bottom:2px">Stock y MS</h1><p class="muted" style="margin:0 0 8px">${esc(estab().nombre)}</p>
+  <p class="small muted" style="margin:0 0 8px">Cargá el stock de cada insumo en toneladas y el % de materia seca. Lo que no se midió queda vacío.</p>
+  ${fxHead(f)}
+  <div class="card fxgroup"><div class="fxgh"><h3>Stock de insumos</h3></div>
+    ${FX_STOCK.map(([k,l])=>{ const x=f.insumos[k]||{}; return `<div class="fxitem"><div class="fxl"><b>${esc(l)}</b></div><div class="row2" style="grid-template-columns:1fr 1fr">${fld("Stock (tn)",`<input type="text" inputmode="decimal" data-fxs="${k}.tn" value="${x.tn??""}">`)}${fld("MS %",`<input type="text" inputmode="decimal" data-fxs="${k}.ms" value="${x.ms??""}">`)}</div></div>`; }).join("")}</div>
+  ${fld("Observaciones",`<textarea data-fxf="obs" placeholder="Qué se vio, qué hay que pedir">${esc(f.obs)}</textarea>`)}`;
+}
+function fxStockTabla(r){
+  const I=r.insumos||{};
+  return `<table class="fxmat" style="width:100%"><thead><tr><th style="text-align:left">Insumo</th><th>Stock (tn)</th><th>MS %</th></tr></thead><tbody>${FX_STOCK.map(([k,l])=>{ const x=I[k]||{}; return `<tr><td style="text-align:left">${esc(l)}</td><td>${x.tn!=null?f1(x.tn):"—"}</td><td>${x.ms!=null?f1(x.ms):"—"}</td></tr>`; }).join("")}</tbody></table>`;
+}
+function fxStockHist(){
+  const L=fxStocks();
+  return `<button class="back" data-fxgo="inicio">← Volver</button><h1 style="margin-bottom:2px">Registros de stock y MS</h1><p class="muted" style="margin:0 0 12px">Establecimiento: <b>${esc(estab().nombre)}</b></p>
+  ${L.length?L.map(r=>`<div class="card"><div class="fxgh"><h3>${fxFecha(r.fecha)}</h3><span class="small muted">${esc(r.realizo||"Sin dato")}${r.auditor?" · "+esc(r.auditor):""}</span></div>${fxStockTabla(r)}
+    ${r.obs?`<p class="small" style="margin:8px 0 0;white-space:pre-wrap">${esc(r.obs)}</p>`:""}<button class="btn danger" data-fxsdel="${esc(r.id)}" style="margin-top:8px">Borrar</button></div>`).join("")
+    :`<div class="card muted">Todavía no hay registros de stock en ${esc(estab().nombre)}.</div>`}`;
+}
 function fxFormCorrales(){
   const f=FX.form, e=fxEsc(f);
   return `<button class="back" data-fxgo="inicio">← Volver</button><h1 style="margin-bottom:2px">Recorrida de corrales</h1><p class="muted" style="margin:0 0 8px">${esc(estab().nombre)}</p>
@@ -3454,7 +3479,8 @@ function fxFormCorrales(){
   ${fld("Observaciones",`<textarea data-fxf="obs" placeholder="Qué se vio, qué se acordó corregir">${esc(f.obs)}</textarea>`)}`;
 }
 function fxSavebar(){
-  const sb=$("#savebar"); if(!(S.tab==="feedlot"&&FX.form&&(FX.v==="general"||FX.v==="corrales"))) return;
+  const sb=$("#savebar"); if(!(S.tab==="feedlot"&&FX.form&&(FX.v==="general"||FX.v==="corrales"||FX.v==="stock"))) return;
+  if(FX.v==="stock"){ sb.innerHTML=`<div class="savebar"><div class="in" style="align-items:center"><button class="btn" data-fxdiscard="1" style="flex:0 0 auto;padding:0 12px;font-size:16px">Vaciar</button><button class="btn solid" data-fxsave="1" style="min-width:0">Guardar stock</button></div></div>`; return; }
   const sc=fxScore(FX.form);
   sb.innerHTML=`<div class="savebar"><div class="in" style="align-items:center"><div style="flex:0 0 auto;display:flex;flex-direction:column;line-height:1.1;max-width:104px"><b class="fxpct ${fxPctCls(sc.pct)}">${fxPctTxt(sc.pct)}</b><span class="muted" style="font-size:12px">${sc.n} ítems · ${sc.r} reg. · ${sc.m} malo${sc.m===1?"":"s"}</span></div>
     <button class="btn" data-fxdiscard="1" style="flex:0 0 auto;padding:0 12px;font-size:16px">Vaciar</button><button class="btn solid" data-fxsave="1" style="min-width:0">${FX.saving?"Guardando…":"Guardar"}</button></div></div>`;
@@ -3462,7 +3488,15 @@ function fxSavebar(){
 function fxGuardar(){
   const f=FX.form; if(!f) return;
   if(!f.fecha){ toast("Falta la fecha"); return; }
-  if(!f.realizo){ toast("Elegí quién realizó la auditoría"); return; }
+  if(!f.realizo){ toast(f.aud==="stock"?"Elegí quién realizó el registro":"Elegí quién realizó la auditoría"); return; }
+  if(f.aud==="stock"){
+    const ins={}; FX_STOCK.forEach(([k])=>{ const x=(f.insumos||{})[k]||{}, o={}; if(num(x.tn)!=null) o.tn=num(x.tn); if(num(x.ms)!=null) o.ms=num(x.ms); if(Object.keys(o).length) ins[k]=o; });
+    if(!Object.keys(ins).length){ toast("Cargá el stock o la MS de al menos un insumo"); return; }
+    put({clase:"config", tipo:"stockms", id:"stk-"+uid(), estab:S.set.estab, fecha:f.fecha, realizo:f.realizo, auditor:(f.auditor||"").trim(), obs:(f.obs||"").trim(), insumos:ins,
+      operario:S.set.operario||"", usuario:S.set.usrId||"", detalle:`Stock y MS ${fxFecha(f.fecha)}`}); vibrar();
+    fxLs.set(fxDraftKey("stock"),null); FX.form=null; FX.v="inicio"; render(); window.scrollTo(0,0);
+    toast(S.set.api&&S.set.codigo?"Stock guardado. Se sube al servidor.":"Stock guardado en este celular. Se sube cuando cargues el código del campo."); return;
+  }
   const sc=fxScore(f); if(!sc.n){ toast("Calificá al menos un ítem antes de guardar"); return; }
   const r={clase:"config", tipo:"auditoria", id:"aud-"+uid(), estab:S.set.estab, aud:f.aud, escala:fxEsc(f), fecha:f.fecha, realizo:f.realizo, auditor:(f.auditor||"").trim(), obs:(f.obs||"").trim(),
     operario:S.set.operario||"", usuario:S.set.usrId||"", pct:sc.pct, detalle:`${fxTipoTxt(f.aud)} ${fxFecha(f.fecha)} · ${fxPctTxt(sc.pct)}`};
@@ -3492,12 +3526,14 @@ function fxSubtabs(){
 }
 function fxInicio(){
   const A=fxAudits(), lastG=A.find(a=>a.aud==="general"), lastC=A.find(a=>a.aud==="corrales");
-  const d1=fxLs.get(fxDraftKey("general")), d2=fxLs.get(fxDraftKey("corrales"));
+  const d1=fxLs.get(fxDraftKey("general")), d2=fxLs.get(fxDraftKey("corrales")), d3=fxLs.get(fxDraftKey("stock")), lastS=fxStocks()[0];
   return `<h1 style="margin-bottom:2px">Auditoría Feedlot</h1><p class="muted" style="margin:0 0 12px">Establecimiento: <b>${esc(estab().nombre)}</b></p>${fxSubtabs()}
   <div class="grid">
     <button class="big dark" data-fxnew="general"><b>Feedlot general</b><span>Patio de alimentación, corrales, Nutrir+ y manejo${d1?" · tenés un borrador":""}</span></button>
     <button class="big dark" data-fxnew="corrales"><b>Recorrida de corrales</b><span>Corral por corral: comederos, bebida, tropa y sanidad${d2?" · tenés un borrador":""}</span></button>
+    <button class="big dark" data-fxnew="stock"><b>Stock y MS</b><span>Maíz grano, silo de maíz, pellet de soja y núcleo${d3?" · tenés un borrador":""}</span></button>
   </div>
+  ${lastS?`<h2>Último stock y MS <span class="small muted">· ${fxFecha(lastS.fecha)}</span></h2><div class="card">${fxStockTabla(lastS)}<button class="btn block" data-fxgo="stock-hist" style="margin-top:8px">Ver registros de stock</button></div>`:""}
   ${A.length?`<div class="kpis" style="margin-top:12px">
     <div class="kpi ${fxPctCls(lastG&&fxScore(lastG).pct)}"><span>Última general</span><b>${lastG?fxPctTxt(fxScore(lastG).pct):"—"}</b><small>${lastG?fxFecha(lastG.fecha):""}</small></div>
     <div class="kpi ${fxPctCls(lastC&&fxScore(lastC).pct)}"><span>Última recorrida</span><b>${lastC?fxPctTxt(fxScore(lastC).pct):"—"}</b><small>${lastC?fxFecha(lastC.fecha):""}</small></div>
@@ -3581,11 +3617,13 @@ function fxCorralesView(){
   </div>`;
 }
 function renderFeedlot(){
-  if(!["general","corrales"].includes(FX.v)) FX.form=FX.form; // el borrador queda guardado aunque se cambie de pantalla
+  if(!["general","corrales","stock"].includes(FX.v)) FX.form=FX.form; // el borrador queda guardado aunque se cambie de pantalla
   const hoja = FX.v==="corrales-ed" ? "corrales" : "auditorias";
   if(!hojaAbierta("feedlot",hoja)) return banners()+renderLock("feedlot",hoja);
   if(FX.v==="general"&&FX.form) return fxFormGeneral();
   if(FX.v==="corrales"&&FX.form) return fxFormCorrales();
+  if(FX.v==="stock"&&FX.form) return fxFormStock();
+  if(FX.v==="stock-hist") return banners()+fxStockHist();
   if(FX.v==="historico") return banners()+fxHistoricoView();
   if(FX.v==="detalle") return banners()+fxDetalle();
   if(FX.v==="corrales-ed") return banners()+fxCorralesView();
@@ -3598,7 +3636,7 @@ document.addEventListener("click", e=>{
   const b=e.target.closest("button"); if(b&&b.dataset.tab==="feedlot"){ FX.v="inicio"; FX.form=null; FX.openPen=null; } // tocar la pestaña vuelve al inicio de Feedlot (el borrador queda guardado)
   if(!b||S.tab!=="feedlot") return;
   const d=b.dataset;
-  if(d.fxgo){ FX.v=d.fxgo; if(d.fxgo==="inicio"||d.fxgo==="historico"||d.fxgo==="corrales-ed") FX.form=null; fxRerender(); return; }
+  if(d.fxgo){ FX.v=d.fxgo; if(d.fxgo==="inicio"||d.fxgo==="historico"||d.fxgo==="corrales-ed"||d.fxgo==="stock-hist") FX.form=null; fxRerender(); return; }
   if(d.fxnew){ fxStart(d.fxnew); return; }
   if(d.fxopen){ FX.detailId=d.fxopen; FX.v="detalle"; fxRerender(); return; }
   if(d.fxv && FX.form){ const [path,vs]=d.fxv.split("|"), v=+vs, ks=path.split(".");
@@ -3616,6 +3654,7 @@ document.addEventListener("click", e=>{
   if(d.fxdiscard && FX.form){ if(!armar(b,"¿Seguro?")) return; const aud=FX.form.aud; FX.form=fxBlank(aud); fxLs.set(fxDraftKey(aud),null); fxRerender(); toast("Formulario vacío"); return; }
   if(d.fxsave){ fxGuardar(); return; }
   if(d.fxdelall){ if(!armar(b,"Tocá de nuevo para borrar TODAS")) return; const L=fxAudits().filter(a=>!a._hist); L.forEach(a=>{ const r=S.R[a.id]; if(r){ r.borrado=true; put(r); } }); FX.v="historico"; fxRerender(); toast(L.length+" auditoría"+(L.length===1?"":"s")+" borrada"+(L.length===1?"":"s")); return; }
+  if(d.fxsdel){ if(!armar(b,"Tocá de nuevo para borrar")) return; const r=S.R[d.fxsdel]; if(r){ r.borrado=true; put(r); } fxRerender(true); toast("Registro de stock borrado"); return; }
   if(d.fxdel){ if(!armar(b,"Tocá de nuevo para borrar")) return; const r=S.R[d.fxdel]; if(r){ r.borrado=true; put(r); } FX.v="historico"; fxRerender(); toast("Auditoría borrada"); return; }
   if(d.fxcadd){ const n=($("#fx-cnuevo").value||"").trim(); if(!n){ toast("Escribí el nombre del corral"); return; }
     if(!fxNuevoCorral(n,$("#fx-cnuevo-m").value)){ toast("Ya hay un lote con ese nombre"); return; } fxRerender(true); toast("Corral agregado"); return; }
@@ -3628,6 +3667,7 @@ document.addEventListener("input", e=>{
   if(S.tab!=="feedlot") return; const t=e.target, d=t.dataset;
   if(d.fxf && FX.form){ FX.form[d.fxf]=t.value; if(d.fxf==="realizo") fxLs.set("realizo",t.value); if(d.fxf==="auditor") fxLs.set("auditor",t.value); fxSaveDraft(); return; }
   if(d.fxn && FX.form){ const v=num(t.value); if(v==null) delete FX.form.nums[d.fxn]; else FX.form.nums[d.fxn]=Math.round(v*10)/10; fxSaveDraft(); return; }
+  if(d.fxs && FX.form){ const [k,c]=d.fxs.split("."), I=FX.form.insumos=FX.form.insumos||{}, x=I[k]=I[k]||{}, v=num(t.value); if(v==null) delete x[c]; else x[c]=v; fxSaveDraft(); return; }
   if(d.fxp && FX.form){ const [i,k]=d.fxp.split("."), p=FX.form.corrales[+i], v=num(t.value); if(v==null) delete p[k]; else p[k]=v; fxSaveDraft(); return; }
 });
 document.addEventListener("change", e=>{
