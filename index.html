@@ -305,7 +305,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v120";
+const APP_VER = "rc-v121";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1697,7 +1697,7 @@ function stockCalc(E,hasta,modo,porCampo){
     else if(t==="hacienda" && (SALIDAS.includes(e.mov)||ENTRADAS.includes(e.mov))){ campo=SALIDAS.includes(e.mov)?"sal":"ent"; n=num(e.cabezas)||0; cat=catDe(e.categoria||"",l,true); }
     if(!campo||!n) return;
     R[cat][campo]+=n;
-    const LL=l?Lr[l.id]:SL, sgn=(campo==="nac"||campo==="ent")?1:-1; if(sgn>0) LL.mas+=n; else LL.menos+=n; LL.cat[cat]=(LL.cat[cat]||0)+sgn*n;
+    const LL=l?Lr[l.id]:SL, sgn=(campo==="nac"||campo==="ent")?1:-1; if(sgn>0) LL.mas+=n; else LL.menos+=n; if(campo==="mue") LL.muertes=(LL.muertes||0)+n; LL.cat[cat]=(LL.cat[cat]||0)+sgn*n;
   });
   const filas=Object.values(R).map(r=>({...r,actual:r.conteo+r.nac+r.ent-r.mue-r.sal})).filter(r=>r.conteo||r.nac||r.ent||r.mue||r.sal);
   const lotes=[...Object.values(Lr),...(SL.mas||SL.menos?[SL]:[])].map(x=>({...x,actual:x.conteo+x.mas-x.menos}));
@@ -1733,9 +1733,9 @@ function stockFeedTabla(k){
   let kgHoy=0, cabP=0; k.lotes.forEach(x=>{ const w=pesoLote(x.l); if(w&&x.actual>0){ kgHoy+=(w.hoy!=null?w.hoy:w.p)*x.actual; cabP+=x.actual; } });
   const porCat=M.cols.filter(r=>r.actual>0).sort((a,b)=>b.actual-a.actual);   /* 09/12/2026: suma por categoría al comienzo */
   return `${porCat.length?`<div class="chips" style="margin:-4px 0 10px">${porCat.map(r=>`<span class="chip ok" style="cursor:default"><b>${f0(r.actual)}</b>&nbsp;${esc(r.c.nombre.toLowerCase())}</span>`).join("")}</div>`:""}${k.lotes.length?`<div class="kpis" style="margin:-4px 0 10px">${(()=>{ const C=k.lotes.filter(x=>x.l.id), con=C.filter(x=>x.actual>0).length; /* 09/12/2026: corrales con animales y vacíos */ return `<div class="kpi"><span>Corrales</span><b>${C.length}</b></div><div class="kpi"><span>Con animales</span><b>${con}</b></div><div class="kpi"><span>Vacíos</span><b>${C.length-con}</b></div>`; })()}${cabP?`<div class="kpi"><span>Peso prom. hoy</span><b>${f0(kgHoy/cabP)} kg</b></div>`:""}</div>`:""}
-    <div class="scroll"><table class="stkf"><thead><tr><th>Corral</th>${M.cols.map(r=>`<th title="${esc(r.c.nombre)}">${String(r.c.nombre).split(/\s+/).map(esc).join("<br>")}</th>`).join("")}<th>Total</th><th>+</th><th>−</th>${hayP?`<th>Kg<br>conteo</th><th>Kg<br>hoy<br>(est.)</th>`:""}</tr></thead><tbody>
-      ${M.filas.map(f=>{ const x=f.x, w=pesoLote(x.l); return `<tr><td>${esc(x.l.nombre)}${x.l.stockTs?`<br><span class="small muted">conteo ${fmtD(x.l.stockTs.slice(0,10))}</span>`:""}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(x.actual)}</b></td><td>${x.mas?"+"+f0(x.mas):""}</td><td>${x.menos?"−"+f0(x.menos):""}</td>${hayP?`<td>${w?f0(w.p)+(w.f?`<br><span class="small muted">(${fmtD(w.f)})</span>`:""):""}</td><td>${w&&w.hoy!=null?`<b>${f0(w.hoy)}</b><br><span class="small muted">(${w.d} d × ${f1(w.g)} kg)</span>`:(w?`<span class="small muted">sin GDP</span>`:"")}</td>`:""}</tr>`; }).join("")}
-      <tr><td><b>Total</b></td>${M.cols.map(r=>`<td><b>${f0(r.actual)}</b></td>`).join("")}<td><b>${f0(k.tot)}</b></td><td></td><td></td>${hayP?`<td></td><td>${cabP?`<b>${f0(kgHoy/cabP)}</b>`:""}</td>`:""}</tr>
+    <div class="scroll"><table class="stkf"><thead><tr><th>Corral</th>${M.cols.map(r=>`<th title="${esc(r.c.nombre)}">${String(r.c.nombre).split(/\s+/).map(esc).join("<br>")}</th>`).join("")}<th>Total</th><th>+</th><th>−</th><th>Muertes</th>${hayP?`<th>Kg<br>conteo</th><th>Kg<br>hoy<br>(est.)</th>`:""}</tr></thead><tbody>
+      ${M.filas.map(f=>{ const x=f.x, w=pesoLote(x.l); return `<tr><td>${esc(x.l.nombre)}${x.l.stockTs?`<br><span class="small muted">conteo ${fmtD(x.l.stockTs.slice(0,10))}</span>`:""}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(x.actual)}</b></td><td>${x.mas?"+"+f0(x.mas):""}</td><td>${x.menos?"−"+f0(x.menos):""}</td><td>${x.muertes?`<b style="color:#b42318">${f0(x.muertes)}</b>`:""}</td>${hayP?`<td>${w?f0(w.p)+(w.f?`<br><span class="small muted">(${fmtD(w.f)})</span>`:""):""}</td><td>${w&&w.hoy!=null?`<b>${f0(w.hoy)}</b><br><span class="small muted">(${w.d} d × ${f1(w.g)} kg)</span>`:(w?`<span class="small muted">sin GDP</span>`:"")}</td>`:""}</tr>`; }).join("")}
+      <tr><td><b>Total</b></td>${M.cols.map(r=>`<td><b>${f0(r.actual)}</b></td>`).join("")}<td><b>${f0(k.tot)}</b></td><td></td><td></td><td>${(()=>{ const m=k.lotes.reduce((a,x)=>a+(x.muertes||0),0); return m?`<b style="color:#b42318">${f0(m)}</b>`:""; })()}</td>${hayP?`<td></td><td>${cabP?`<b>${f0(kgHoy/cabP)}</b>`:""}</td>`:""}</tr>
     </tbody></table></div>`;
 }
 function stockCard(){
