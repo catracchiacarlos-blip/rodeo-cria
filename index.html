@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v94";
+const APP_VER = "rc-v95";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1340,7 +1340,7 @@ function renderHome(){
   // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
   if(S.tab==="rebano"){
     if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
-    return `${banners()}<h1>Rebaño</h1>${campoFiltro()}${stockCard()}${novedadesCard()}`;
+    return `${banners()}<h1>Rebaño</h1>${campoFiltro()}${actividadCard()}${stockCard()}${novedadesCard()}`;
   }
   if(S.tab==="campo") return `${banners()}
     <h1>Campo</h1>
@@ -2106,6 +2106,19 @@ function novedadesDe(per){
   const p=PERIODOS.find(x=>x[0]===(per||"semana"))||PERIODOS[1], desde=desdeDias(p[2]);
   return eventos().filter(e=>enModo(e)&&(e.tipo==="novedad"||(e.tipo==="lote"&&!e.auto&&(e.categoria||String(e.obs||"").trim())))&&(e.fecha||"").slice(0,10)>=desde)
     .sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
+}
+/* actividad del período (09/12/2026): todo lo cargado en el día, la semana, el mes o el año, por tipo, del área elegida */
+function actividadCard(){
+  const p=perNov(), desde=desdeDias(p[2]), A=Object.values(S.R).filter(r=>r.clase==="config"&&r.tipo==="auditoria"&&!r.borrado&&r.estab===S.set.estab);
+  const L=eventos().filter(e=>!e.auto&&enModo(e)&&(e.fecha||"").slice(0,10)>=desde).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
+  const nAud=modoFiltro()==="cria"?0:A.filter(a=>(a.fecha||"")>=desde).length, nStk=modoFiltro()==="cria"?0:Object.values(S.R).filter(r=>r.tipo==="stockms"&&!r.borrado&&r.estab===S.set.estab&&(r.fecha||"")>=desde).length;
+  const cnt={}; L.forEach(e=>{ const k=e.tipo; cnt[k]=(cnt[k]||0)+(e.tipo==="muerte"||e.tipo==="tratamiento"?(num(e.cabezas)||1):1); });
+  const lbl=k=>({muerte:"cab. muertas",tratamiento:"cab. tratadas"}[k]||(TIPOS[k]?TIPOS[k].pl.toLowerCase():k));
+  return `<div class="card" id="actividad"><h3 style="margin-top:0">Actividad${modoFiltro()?` · ${modoFiltro()==="feedlot"?"Feedlot":"Cría"}`:""}</h3>
+    <div class="chips" style="margin-bottom:8px">${PERIODOS.map(([k,l])=>`<button type="button" class="chip ${p[0]===k?"ok":""}" data-novper="${k}">${l}</button>`).join("")}</div>
+    ${L.length||nAud||nStk?`<div class="chips" style="margin-bottom:8px">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="chip">${f0(n)} ${esc(lbl(k))}</span>`).join("")}${nAud?`<span class="chip">${nAud} auditoría${nAud>1?"s":""} de feedlot</span>`:""}${nStk?`<span class="chip">${nStk} registro${nStk>1?"s":""} de stock y MS</span>`:""}</div>
+    <div class="list">${L.slice(0,60).map(e=>rowEv(e).replace(`>${fmtDT(e.fecha).slice(-5)}`,`>${fmtDT(e.fecha)}`)).join("")}</div>${L.length>60?`<p class="small muted">Se muestran los últimos 60. El detalle completo está en Oficina → Resumen.</p>`:""}`
+    :`<p class="muted" style="margin:0">No se cargó nada en ${p[1].toLowerCase()}${modoFiltro()?" en "+(modoFiltro()==="feedlot"?"feedlot":"cría"):""}.${modoFiltro()?" Probá con Todo arriba.":""}</p>`}</div>`;
 }
 function novedadesCard(){
   const p=perNov(), L=novedadesDe(p[0]), cnt={}; L.forEach(e=>{ const c=e.categoria||"Sin tipo"; cnt[c]=(cnt[c]||0)+1; });
