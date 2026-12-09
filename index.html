@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v110";
+const APP_VER = "rc-v111";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -442,7 +442,14 @@ function pesoAlEntrar(r){
   saveEstab(E); _stk={t:0,k:null};
 }
 /* peso promedio del lote (corrales): el peso es el del día del conteo; con la GDP se estima el de hoy (pedido de Carlos, 09/12/2026) */
-const pesoLote = l => { const p=num(l&&l.peso); if(p==null) return null; const f=l.pesoFecha||(l.stockTs||"").slice(0,10)||null, g=num(l.gdp), d=f?Math.max(0,Math.round((Date.parse(todayStr()+"T12:00")-Date.parse(f+"T12:00"))/864e5)):null;  /* días de calendario */
+/* lote sin peso cargado: se toma el de los animales que entraron con kg (pases entre lotes y entradas), promedio ponderado (09/12/2026) */
+function pesoDeMovs(l){
+  const ts=l.stockTs||"", M=eventos().filter(e=>e.tipo==="hacienda"&&(!ts||(e.fecha||"")>ts)&&((e.mov==="lote"&&(e.loteDestId===l.id||(!e.loteDestId&&norm(e.loteDest||"")===norm(l.nombre))))||(ENTRADAS.includes(e.mov)&&matchLote(e,l))));
+  let kg=0, n=0, f=""; M.forEach(e=>{ const c=num(e.cabezas)||0, w=num(e.pesoMov)||num(e.pesoProm)||(num(e.kgTot)&&c?num(e.kgTot)/c:null); if(w&&c){ kg+=w*c; n+=c; if((e.fecha||"")>f) f=e.fecha; } });
+  return n ? {p:kg/n, f:f.slice(0,10)} : null;
+}
+const pesoLote = l => { if(!l) return null; let p=num(l.peso), fm=null; if(p==null){ const m=pesoDeMovs(l); if(!m) return null; p=m.p; fm=m.f; }
+  const f=fm||l.pesoFecha||(l.stockTs||"").slice(0,10)||null, g=num(l.gdp), d=f?Math.max(0,Math.round((Date.parse(todayStr()+"T12:00")-Date.parse(f+"T12:00"))/864e5)):null;  /* días de calendario */
   return {p, f, g, d, hoy: g!=null&&d!=null ? p+g*d : null}; };
 const ubicTxt = (u,l) => { if(!u.potrero) return ""; const dp=u.pdesde?diasDesde(u.pdesde):null, hp=num(u.haParcela), cab=l?cabLote(l):0;
   return "Potrero "+esc(u.potrero)+(u.parcela?" · parcela "+esc(u.parcela)+(hp?` (${f1(hp)} ha${cab?" · "+f1(cab/hp)+" cab/ha":""})`:"")+(dp!=null?(dp===0?" desde hoy":` hace ${dp} d`):""):""); };
