@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v109";
+const APP_VER = "rc-v110";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -2142,9 +2142,11 @@ function actividadCard(){
   const cnt={}; L.forEach(e=>{ const k=e.tipo; cnt[k]=(cnt[k]||0)+(e.tipo==="muerte"||e.tipo==="tratamiento"?(num(e.cabezas)||1):1); });
   const lbl=k=>({muerte:"cab. muertas",tratamiento:"cab. tratadas"}[k]||(TIPOS[k]?TIPOS[k].pl.toLowerCase():k));
   /* resultado y fecha de la última auditoría de feedlot (09/12/2026) */
-  const audK=(()=>{ if(modoFiltro()==="cria"||typeof fxAudits!=="function") return ""; const AA=fxAudits(), g=AA.find(a=>a.aud==="general"), c=AA.find(a=>a.aud==="corrales"); if(!g&&!c) return "";
+  const audK=(()=>{ if(modoFiltro()==="cria"||typeof fxAudits!=="function") return ""; const AA=fxAudits(), g=AA.find(a=>a.aud==="general"), c=AA.find(a=>a.aud==="corrales"), st=fxStocks()[0]; if(!g&&!c&&!st&&modoFiltro()!=="feedlot") return "";
+    const stTxt=st?FX_STOCK.map(([k,l,u])=>{ const x=(st.insumos||{})[k]; return x&&x[u]!=null?`${l.split(" ")[0]} ${f1(x[u])} ${u}`:""; }).filter(Boolean).join(" · "):"";
+    const tS=`<button class="kpi" data-tab="feedlot" style="text-align:left;border:0;font:inherit"><span>Último stock de alimento</span><b style="font-size:16px;line-height:1.25">${st?esc(stTxt||"—"):"Sin cargar"}</b><small>${st?fxFecha(st.fecha):"Feedlot → Stock y MS"}</small></button>`;
     const t=(a,l)=>{ const sc=a?fxScore(a).pct:null; return `<button class="kpi ${fxPctCls(sc)}" data-tab="feedlot" style="text-align:left;border:0;font:inherit"><span>${l}</span><b>${a?fxPctTxt(sc):"—"}</b><small>${a?fxFecha(a.fecha)+(a.realizo?" · "+esc(a.realizo):""):"sin datos"}</small></button>`; };
-    return `<div class="kpis" style="margin-bottom:10px">${t(g,"Última auditoría general")}${t(c,"Última recorrida de corrales")}</div>`; })();
+    return `<div class="kpis" style="margin-bottom:10px">${g||c?t(g,"Última auditoría general")+t(c,"Última recorrida de corrales"):""}${tS}</div>`; })();
   return `<div class="card" id="actividad"><h3 style="margin-top:0">Actividad${modoFiltro()?` · ${modoFiltro()==="feedlot"?"Feedlot":"Cría"}`:""}</h3>${audK}
     <div class="chips" style="margin-bottom:8px">${PERIODOS.map(([k,l])=>`<button type="button" class="chip ${p[0]===k?"ok":""}" data-novper="${k}">${l}</button>`).join("")}</div>
     ${L.length||nAud||nStk?`<div class="chips" style="margin-bottom:8px">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="chip">${f0(n)} ${esc(lbl(k))}</span>`).join("")}${nAud?`<span class="chip">${nAud} auditoría${nAud>1?"s":""} de feedlot</span>`:""}${nStk?`<span class="chip">${nStk} registro${nStk>1?"s":""} de stock y MS</span>`:""}</div>
