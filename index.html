@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v89";
+const APP_VER = "rc-v90";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -701,6 +701,7 @@ function nuevo(tipo, extra={}){
   const lote0=ids.length?ids.map(id=>loteById(id).nombre).join(", "):(ids0.length||String(U.lote||"").includes(", ")?"":U.lote||"");
   const f={tipo, fecha:nowLocal(), potrero:U.potrero||"", lote:lote0, loteId:ids[0]||"", loteIds:ids, madreTipo:"visual", animalTipo:"visual", ...extra};
   if(tipo==="pedido"){ f.valor="normal"; f.resultado="pendiente"; }
+  if(modoFiltro()) f.ambito=modoFiltro(); else if(ambPermit().length<2) f.ambito=ambPermit()[0];
   if(tipo==="parto"){ f.estado="vivo"; f.dificultad="1"; f.terneroTipo="prov"; }
   if(tipo==="tacto"||tipo==="cc"||tipo==="destete"||tipo==="pesada"||tipo==="ia"){ S.serie=[]; }
   if(tipo==="ia"){ f.servicio=f.servicio||"iatf"; f.categoria=f.categoria||"vaca"; f.animalTipo=extra.animalTipo||"visual"; }
@@ -789,8 +790,15 @@ function formTratamiento(f){
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}
   ${masDatos(f)}`;
 }
+/* área del registro (cría o feedlot) en las hojas donde el lote es opcional; si se marca un lote, manda el lote */
+function ambSeg(f){
+  if(ambPermit().length<2) return "";
+  const l=lotesE().find(x=>matchLote(f,x)); if(l) return `<p class="small muted" style="margin:-4px 0 10px">Área: <b>${esCorral(l)?"Feedlot":"Cría"}</b> (por el lote ${esc(l.nombre)})</p>`;
+  return fld("Área", seg("ambito",[["cria","Cría"],["feedlot","Feedlot"]],f.ambito||modoFiltro()||"cria"),"Para que le aparezca a la gente de cría o a la de feedlot.");
+}
 function formPedido(f){
   return `<h1>Pedido</h1>
+  ${ambSeg(f)}
   ${fld("Qué hace falta", chipsPick("categoria",PEDIDOS,f.categoria))}
   ${fld("Detalle", `<textarea data-f="obs" placeholder="Qué, cuánto y para cuándo. Podés dictar con el micrófono.">${esc(f.obs||"")}</textarea>`)}
   ${fld("Urgencia", seg("valor",[["normal","Normal"],["urgente","Urgente"]],f.valor))}
@@ -800,12 +808,13 @@ function formPedido(f){
 }
 /* pedidos pendientes en la pantalla Campo, con botón Hecho */
 function pedidosPend(){
-  const P=eventos().filter(e=>e.tipo==="pedido"&&e.resultado!=="hecho").sort((a,b)=>(b.valor==="urgente")-(a.valor==="urgente")||(b.fecha||"").localeCompare(a.fecha||""));
+  const P=eventos().filter(e=>e.tipo==="pedido"&&e.resultado!=="hecho"&&enModo(e)).sort((a,b)=>(b.valor==="urgente")-(a.valor==="urgente")||(b.fecha||"").localeCompare(a.fecha||""));
   if(!P.length) return "";
-  return `<h2>Pedidos pendientes (${P.length})</h2><div class="card"><div class="list">${P.map(e=>`<div class="item"><span class="grow"><b>${esc(e.categoria||"Pedido")}${e.valor==="urgente"?' <span class="chip bad">Urgente</span>':""}</b><span class="small" style="display:block">${esc(e.obs||"")}</span><span class="small muted" style="display:block">${fmtD((e.fecha||"").slice(0,10))}${e.operario?" · "+esc(e.operario):""}${e.lote?" · "+esc(e.lote):""}</span></span><button class="chip ok" data-pedhecho="${e.id}">Hecho</button><button class="chip" data-edit="${e.id}">Editar</button></div>`).join("")}</div></div>`;
+  return `<h2>Pedidos pendientes (${P.length})</h2><div class="card"><div class="list">${P.map(e=>`<div class="item"><span class="grow"><b>${esc(e.categoria||"Pedido")}${e.valor==="urgente"?' <span class="chip bad">Urgente</span>':""}${!modoFiltro()&&ambPermit().length>1?` <span class="chip">${ambitoDe(e)==="feedlot"?"Feedlot":"Cría"}</span>`:""}</b><span class="small" style="display:block">${esc(e.obs||"")}</span><span class="small muted" style="display:block">${fmtD((e.fecha||"").slice(0,10))}${e.operario?" · "+esc(e.operario):""}${e.lote?" · "+esc(e.lote):""}</span></span><button class="chip ok" data-pedhecho="${e.id}">Hecho</button><button class="chip" data-edit="${e.id}">Editar</button></div>`).join("")}</div></div>`;
 }
 function formNovedad(f){
   return `<h1>Novedad</h1>
+  ${ambSeg(f)}
   ${lotePick(f)}
   ${fld("Qué pasa", chipsPick("categoria",NOVEDADES,f.categoria))}
   ${fld("Potrero", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
@@ -940,6 +949,7 @@ function formHacienda(f){
 }
 function formInstal(f){
   return `<h1>Bebidas, molino y alambrados</h1>
+  ${ambSeg(f)}
   ${lotePick(f)}
   ${fld("Potrero", inp("potrero",f.potrero,{ph:"Potrero"}))}${potrerosRecientes(f)}
   ${fld("Bebida (nivel y limpieza)", seg("bebida",BRM,f.bebida))}
@@ -1041,7 +1051,7 @@ function construir(f){
   }
   if(f.tipo==="tratamiento" && enfOtra(f.causa) && f.causaOtra!=null) r.causa=String(f.causaOtra).trim();
   if(f.tipo==="sanidad" && f.tarea){ const t=estab().plan.find(x=>x.id===f.tarea); r.detalle=t?t.grupo+": "+t.nombre:"Otra"; }
-  { const lA=lotesE().find(x=>matchLote(r,x)); const am=lA?(esCorral(lA)?"feedlot":"cria"):(f.ambito||modoFiltro()); if(am) r.ambito=am; else delete r.ambito; }
+  { const lA=lotesE().find(x=>matchLote(r,x)); const am=lA?(esCorral(lA)?"feedlot":"cria"):(f.ambito||modoFiltro()||"cria"); if(am) r.ambito=am; else delete r.ambito; }
   r.campana=campOf({...r,campana:null});
   return r;
 }
