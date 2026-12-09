@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v113";
+const APP_VER = "rc-v114";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1477,7 +1477,7 @@ async function instalar(){
   INST.evento=null; refrescarInst();
 }
 function rowEv(e){
-  const t=TIPOS[e.tipo]?.n||e.tipo, d=detEv(e);
+  const t=e.tipo==="hacienda"&&e.mov==="lote"?((()=>{ const lo=e.loteId&&loteById(e.loteId); return lo&&esCorral(lo); })()?"Pase entre corrales":"Pase entre lotes"):(TIPOS[e.tipo]?.n||e.tipo), d=detEv(e);
   const pend=S.outbox[e.id];
   return `<div class="item"><span class="grow"><b>${t}${e.potrero?` <span class="small muted">· ${esc(e.potrero)}</span>`:""}</b><span class="small muted">${esc(d)}</span></span><span class="small muted" style="text-align:right">${fmtDT(e.fecha).slice(-5)}${pend?`<br><span class="chip warn">sin subir</span>`:""}</span>${e.tipo==="recuento"?`<button class="chip bad" data-del="${e.id}">Quitar</button>`:`<button class="chip" data-edit="${e.id}">Editar</button>`}</div>`;
 }
@@ -1491,6 +1491,9 @@ function detEv(e){
   else if(e.tipo==="toro") d=`${fmtEID(e.animal)} · ${e.resultado}`;
   else if(e.tipo==="lote") d=`${e.lote||""} · ${({ingreso:"entrada",egreso:"salida",parcela:"cambio de parcela"})[e.movimiento]||"control"}${e.desdePotrero?" (viene del potrero "+e.desdePotrero+")":""}${e.haciaPotrero?" (va al potrero "+e.haciaPotrero+")":""}${e.parcelaAnt&&e.movimiento==="parcela"?" · parcela "+e.parcelaAnt+" →":""}${e.parcela?" · parcela "+e.parcela+(num(e.haParcela)?" ("+f1(num(e.haParcela))+" ha)":""):""}${e.pastura?" · pastura "+e.pastura:""}${e.remanente?" · rem. "+e.remanente:""}${e.aguada?" · aguada "+e.aguada:""}${e.categoria?" · "+e.categoria:""}${e.obs?" · "+e.obs.slice(0,50):""}`;
   else if(e.tipo==="entore"){ const tp=num(e.toros)&&num(e.vientres)?` (${f1(num(e.toros)/num(e.vientres)*100)}%)`:""; d=`${e.lote||""} · ${e.movimiento==="fin"?"salen los toros":"inicio"}${e.servicio&&e.movimiento!=="fin"?" · "+((SERVICIOS.find(x=>x[0]===e.servicio)||[,e.servicio])[1]):""}${num(e.vientres)?" · "+f0(num(e.vientres))+" vientres":""}${num(e.toros)?" · "+f0(num(e.toros))+" toros"+tp:""}`; }
+  else if(e.tipo==="hacienda"&&e.mov==="lote"){ const lo=e.loteId&&loteById(e.loteId), ld=e.loteDestId&&loteById(e.loteDestId), o=(lo&&lo.nombre)||e.lote||"?", a=(ld&&ld.nombre)||e.loteDest||String(e.destino||"").replace(/^lote /,"")||"?";
+    /* 09/12/2026: el pase muestra de qué corral/lote sale y a cuál entra */
+    d=`Sale de ${o} → entra a ${a} · ${e.cabezas||"?"} cab ${e.categoria||""}${e.kgTot?" · "+f0(e.kgTot)+" kg":""}`; }
   else if(e.tipo==="hacienda") d=`${(MOVS.find(m=>m[0]===e.mov)||["",e.mov])[1]} · ${e.cabezas||"?"} cab ${e.categoria||""}${e.kgTot?" · "+f0(e.kgTot)+" kg":""}${e.destino?" · "+e.destino:""}`;
   else if(e.tipo==="instal") d=`${e.resultado||""}${e.bebida?" · bebida "+e.bebida:""}${e.molino?" · molino "+e.molino:""}${e.alambrado?" · alambr. "+e.alambrado:""}`;
   else if(e.tipo==="pedido") d=`${e.categoria||""}${e.valor==="urgente"?" · URGENTE":""} · ${e.resultado==="hecho"?"hecho":"pendiente"}${e.obs?" · "+e.obs.slice(0,50):""}`;
