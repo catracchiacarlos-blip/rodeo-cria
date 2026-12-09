@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v93";
+const APP_VER = "rc-v94";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -417,6 +417,19 @@ const compTxt = l => {
 };
 const cargaTxt = l => { const h=num(l.ha), cab=cabLote(l), mx=num(l.cargaMax); if(!h||!cab) return ""; const c=cab/h; return " · "+f1(c)+(mx?" de "+f1(mx):"")+" cab/ha"+(mx&&c>mx?" (pasada de carga)":""); };
 const diasDesde = s => s ? Math.max(0,Math.floor((Date.now()-new Date(s.slice(0,10)+"T12:00"))/864e5)) : null;
+/* al pasar animales de un lote a otro, el peso viaja con ellos (09/12/2026): el destino queda con el promedio ponderado
+   (sus cabezas a su peso estimado de hoy + las que entran al peso de la balanza o, si no hay, al peso estimado del origen),
+   con fecha del movimiento, como si fuera un conteo. El origen conserva su promedio. */
+function pesoAlMover(r){
+  const lo=loteById(r.loteId), ld=loteById(r.loteDestId), n=num(r.cabezas)||0; if(!lo||!ld||n<=0) return;
+  const po=pesoLote(lo), pd=pesoLote(ld), val=w=>w?(w.hoy!=null?w.hoy:w.p):null;
+  const wm = num(r.pesoProm) || (num(r.kgTot)?num(r.kgTot)/n:null) || val(po); if(!wm) return;
+  _stk={t:0,k:null}; const x=stockLote(ld), hb=Math.max(0,x?x.actual:cabLote(ld)), wd=val(pd);
+  const nuevo = wd!=null&&hb>0 ? (wd*hb+wm*n)/(hb+n) : wm;
+  r.pesoMov=Math.round(wm*10)/10;
+  const E=estab(); E.lotes=(E.lotes||[]).map(l=>l.id!==ld.id?l:{...l, peso:Math.round(nuevo*10)/10, pesoFecha:(r.fecha||todayStr()).slice(0,10), ...(num(l.gdp)==null&&po&&po.g!=null?{gdp:po.g}:{})});
+  saveEstab(E); _stk={t:0,k:null};
+}
 /* peso promedio del lote (corrales): el peso es el del día del conteo; con la GDP se estima el de hoy (pedido de Carlos, 09/12/2026) */
 const pesoLote = l => { const p=num(l&&l.peso); if(p==null) return null; const f=l.pesoFecha||(l.stockTs||"").slice(0,10)||null, g=num(l.gdp), d=f?Math.max(0,Math.round((Date.parse(todayStr()+"T12:00")-Date.parse(f+"T12:00"))/864e5)):null;  /* días de calendario */
   return {p, f, g, d, hoy: g!=null&&d!=null ? p+g*d : null}; };
@@ -1140,6 +1153,7 @@ function guardar(){
   if(sal.length) r.desdePotrero=[...new Set(sal.map(x=>x.u.potrero))].join(", ");
   if(ant.length) r.parcelaAnt=[...new Set(ant.map(x=>x.u.parcela))].join(", ");
   if(S.editId){ const o=S.R[S.editId]; ["desdePotrero","parcelaAnt","haciaPotrero","auto"].forEach(k=>{ if(o&&o[k]!=null&&r[k]==null) r[k]=o[k]; }); }
+  if(!S.editId && r.tipo==="hacienda" && r.mov==="lote") pesoAlMover(r);
   put(r); vibrar();
   if(f.potrero) S.set.potrero=f.potrero; if(f.lote){ S.set.lote=f.lote; S.set.loteId=f.loteId||""; S.set.loteIds=LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[]); }
   S.set.ultLote={...(S.set.ultLote||{}), [f.tipo]:{potrero:f.potrero||"", lote:f.lote||"", loteId:f.loteId||"", loteIds:LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[])}}; persist();
