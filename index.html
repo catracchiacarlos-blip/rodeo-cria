@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v87";
+const APP_VER = "rc-v89";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -748,8 +748,8 @@ function potrerosRecientes(f){
   return ps.length?`<div class="chips" style="margin:-6px 0 14px">${ps.map(p=>`<button type="button" class="chip ${norm(f.potrero)===norm(p)?"ok":""}" data-set="potrero" data-v="${esc(p)}">${esc(p)}</button>`).join("")}</div>`:"";
 }
 function lotePick(f,solo){
-  const L=lotesE(); if(!L.length) return "";
-  const multi=!solo&&loteMulti(f), sel=multi?fLoteIds(f):[f.loteId];
+  const multi=!solo&&loteMulti(f), sel=multi?fLoteIds(f):[f.loteId], md=modoFiltro();
+  const L=lotesE().filter(l=>!md||(md==="feedlot")===esCorral(l)||sel.includes(l.id)); if(!L.length) return "";
   const ch=`<div class="chips">${L.map(l=>`<button type="button" class="chip ${sel.includes(l.id)?"ok":""}" data-set="loteSel" data-v="${l.id}">${esc(l.nombre)}</button>`).join("")}</div>`;
   return solo?ch:fld(multi?"Lote (podés marcar varios)":"Lote", ch, multi&&sel.length>1?`${sel.length} lotes marcados: se guarda un solo registro para todos.`:"");
 }
@@ -1041,6 +1041,7 @@ function construir(f){
   }
   if(f.tipo==="tratamiento" && enfOtra(f.causa) && f.causaOtra!=null) r.causa=String(f.causaOtra).trim();
   if(f.tipo==="sanidad" && f.tarea){ const t=estab().plan.find(x=>x.id===f.tarea); r.detalle=t?t.grupo+": "+t.nombre:"Otra"; }
+  { const lA=lotesE().find(x=>matchLote(r,x)); const am=lA?(esCorral(lA)?"feedlot":"cria"):(f.ambito||modoFiltro()); if(am) r.ambito=am; else delete r.ambito; }
   r.campana=campOf({...r,campana:null});
   return r;
 }
@@ -1210,11 +1211,16 @@ const usuariosE = (id=S.set.estab) => Object.values(S.R).filter(r=>r.tipo==="usu
    Cada celular que se vincula con el código de un campo queda en Ajustes → Usuarios. El administrador marca con un toque
    a qué hojas entra. Sin marcar, ese celular no ve esa hoja ni su pestaña. Los celulares anotados antes de esto
    (sin lista de hojas) siguen con acceso completo hasta que el administrador elija. Las claves siguen funcionando aparte. */
-const ACC_SECC = [["rebano","Rebaño",[["oficina.resumen","Stock y novedades"]]],
+const ACC_SECC = [["ambito","Cría o feedlot",[["ambito.cria","Cría"],["ambito.feedlot","Feedlot"]]],["rebano","Rebaño",[["oficina.resumen","Stock y novedades"]]],
   ...SECC.map(([s,l])=>[s,l,(HOJAS[s]||[]).map(([h,n])=>[s+"."+h,n])])];
+/* cría / feedlot por usuario (09/12/2026): con una sola tildada, ese celular ve solo eso (sin la otra en Campo, Rebaño ni pestañas).
+   Sin ninguna tildada ve las dos (así no cambia nada para los que ya estaban habilitados). */
+const ambPermit = () => { if(!(S.set.rol==="campo" && !!usrRec() && Array.isArray(usrRec().hojas))) return ["cria","feedlot"];
+  const H=usrRec().hojas, a=["cria","feedlot"].filter(x=>H.includes("ambito."+x)); return a.length?a:["cria","feedlot"]; };
+const ambOk = a => ambPermit().includes(a);
 const accRestringido = () => S.set.rol==="campo" && !!usrRec() && Array.isArray(usrRec().hojas);
 const accHoja = k => !accRestringido() || usrRec().hojas.includes(k);
-const accTab = t => t==="rebano" ? accHoja("oficina.resumen") : (HOJAS[t]||[]).some(([h])=>accHoja(t+"."+h));
+const accTab = t => (t==="feedlot"&&!ambOk("feedlot")) || (t==="manga"&&!ambOk("cria")) ? false : t==="rebano" ? accHoja("oficina.resumen") : (HOJAS[t]||[]).some(([h])=>accHoja(t+"."+h));
 const accNinguna = () => accRestringido() && !usrRec().hojas.length;
 function renderSinAcceso(){
   return `<div class="card" style="text-align:center;padding:28px 18px"><h2 style="margin-top:0">Esperando autorización</h2>
@@ -1224,7 +1230,7 @@ function renderSinAcceso(){
 /* después de dibujar: se esconden pestañas y botones de hojas no habilitadas */
 function accFiltrar(){
   const nav=document.querySelectorAll("nav.tabs button");
-  nav.forEach(b=>{ b.hidden = accRestringido() && !accTab(b.dataset.tab); });
+  nav.forEach(b=>{ b.hidden = (accRestringido()||ambPermit().length<2) && !accTab(b.dataset.tab); });
   if(!accRestringido()) return;
   const app=$("#app"), hide=(sel,k)=>app.querySelectorAll(sel).forEach(x=>{ if(!accHoja(k(x))) x.remove(); });
   hide("[data-new]", x=>(seccDeHoja(x.dataset.new)||"campo")+"."+x.dataset.new);
@@ -1246,7 +1252,7 @@ function accPanel(u){
   const H=Array.isArray(u.hojas)?u.hojas:null, todas=!H, n=H?H.length:0;
   return `<details style="margin:6px 0" data-accdet="${esc(u.id)}" ${(H&&!n)||S.accOpen===u.id?"open":""}><summary class="small">${todas?"Acceso a todas las hojas":n?`Entra a ${n} hoja${n>1?"s":""}`:"<b>Esperando autorización</b>: tocá las hojas que puede usar"}</summary>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button class="chip ${todas?"ok":""}" data-usrtodas="${esc(u.id)}">Todas</button><button class="chip" data-usrninguna="${esc(u.id)}">Ninguna</button></div>
-    ${ACC_SECC.map(([s,l,hs])=>`<div class="lbl" style="margin:8px 0 4px">${esc(l)}</div><div class="chips">${hs.map(([k,n])=>`<button class="chip ${todas||H.includes(k)?"ok":""}" data-usrhoja="${esc(u.id)}|${k}">${todas||H.includes(k)?"✓ ":""}${esc(n)}</button>`).join("")}</div>`).join("")}</details>`;
+    ${ACC_SECC.map(([s,l,hs])=>`<div class="lbl" style="margin:8px 0 4px">${esc(l)}${s==="ambito"?` <span class="small muted" style="text-transform:none;font-weight:400">· con una sola tildada ve solo eso; sin ninguna, las dos</span>`:""}</div><div class="chips">${hs.map(([k,n])=>`<button class="chip ${todas||H.includes(k)?"ok":""}" data-usrhoja="${esc(u.id)}|${k}">${todas||H.includes(k)?"✓ ":""}${esc(n)}</button>`).join("")}</div>`).join("")}</details>`;
 }
 function accToggle(id,k){
   const u=S.R[id]; if(!u) return; S.accOpen=id;   // el panel queda abierto mientras se marcan hojas
@@ -1289,14 +1295,14 @@ function renderHome(){
   if(necesitaConexion()) return renderEsperando();
   if(!abierta(S.tab)) return renderLock();
   const ev=eventos(), hoy=todayStr();
-  const hoyEv=ev.filter(e=>(e.fecha||"").startsWith(hoy));
+  const hoyEv=ev.filter(e=>(e.fecha||"").startsWith(hoy)&&(S.tab!=="campo"||enModo(e)));
   const partos=hoyEv.filter(e=>e.tipo==="parto");
   if(S.tab==="consultas") return renderConsultas();
   if(S.tab==="feedlot") return renderFeedlot();
   // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
   if(S.tab==="rebano"){
     if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
-    return `${banners()}<h1>Rebaño</h1>${stockCard()}${novedadesCard()}`;
+    return `${banners()}<h1>Rebaño</h1>${campoFiltro()}${stockCard()}${novedadesCard()}`;
   }
   if(S.tab==="campo") return `${banners()}
     <h1>Campo</h1>
@@ -1336,8 +1342,12 @@ function renderHome(){
 }
 /* filtro Cría / Feedlot en Campo (pedido de Carlos, 09/12/2026): queda guardado en el celular.
    Feedlot: sin parto ni mover de potrero, y solo los lotes de corral. Cría: solo los lotes que no son de corral. */
-const campoModo = () => S.set.campoModo||"todo";
-const campoFiltro = () => `<div class="seg" style="margin:-4px 0 12px">${[["todo","Todo"],["cria","Cría"],["feedlot","Feedlot"]].map(([v,l])=>`<button type="button" data-cmodo="${v}" aria-pressed="${campoModo()===v}">${l}</button>`).join("")}</div>`;
+const campoModo = () => { const P=ambPermit(); return P.length<2 ? P[0] : (S.set.campoModo||"todo"); };
+const modoFiltro = () => campoModo()==="todo" ? null : campoModo();
+/* cada registro es de cría o de feedlot: lo define su lote (corral = feedlot); sin lote, lo que se eligió al cargarlo; si no, cría */
+const ambitoDe = e => { if(e.ambito) return e.ambito; const l=lotesE().find(x=>matchLote(e,x)); return l&&esCorral(l)?"feedlot":"cria"; };
+const enModo = e => !modoFiltro() || ambitoDe(e)===modoFiltro();
+const campoFiltro = () => ambPermit().length<2 ? `<p class="small muted" style="margin:-6px 0 10px">Solo ${campoModo()==="feedlot"?"feedlot":"cría"}</p>` : `<div class="seg" style="margin:-4px 0 12px" title="Cría o feedlot">${[["todo","Todo"],["cria","Cría"],["feedlot","Feedlot"]].map(([v,l])=>`<button type="button" data-cmodo="${v}" aria-pressed="${campoModo()===v}">${l}</button>`).join("")}</div>`;
 function lotesCampo(){
   const L=lotesE().filter(l=>campoModo()==="todo"||(campoModo()==="feedlot")===esCorral(l)); if(!L.length) return "";
   const E=estab();
@@ -1566,8 +1576,8 @@ function metricas(rs){
 }
 /* ----- stock: conteo de cada lote + nacimientos y entradas − muertes y salidas cargadas después del conteo ----- */
 const SALIDAS=["venta","refugo","trasSal","cesSal","consumo","otras"], ENTRADAS=["compra","trasEnt","cesEnt"];
-function stockCalc(E,hasta){
-  E=E||estab(); const L=lotesE(E), C=catsE(E);
+function stockCalc(E,hasta,modo){
+  E=E||estab(); const L=lotesE(E).filter(l=>!modo||(modo==="feedlot")===esCorral(l)), C=catsE(E);
   const val=(l,c)=>num((l.comp||{})[c.id])||0;
   const R={}; C.forEach(c=>R[c.id]={c,conteo:0,nac:0,ent:0,mue:0,sal:0});
   const Lr={}; L.forEach(l=>{ const cat={}; C.forEach(c=>{ const v=val(l,c); if(v) cat[c.id]=v; }); Lr[l.id]={l,conteo:C.reduce((a,c)=>a+val(l,c),0),mas:0,menos:0,cat}; });
@@ -1587,7 +1597,7 @@ function stockCalc(E,hasta){
   const sinFecha=L.filter(l=>!l.stockTs).map(l=>l.nombre);
   const fuera=[], hace30=x=>{ const d=new Date(x.slice(0,10)+"T12:00"); d.setDate(d.getDate()-30); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
   const cuenta=e=>(e.tipo==="muerte")||(e.tipo==="hacienda"&&(SALIDAS.includes(e.mov)||ENTRADAS.includes(e.mov)||e.mov==="lote"))||(e.tipo==="parto"&&e.estado!=="muerto");
-  eventos().filter(e=>!hasta||(e.fecha||"").slice(0,10)<=hasta).forEach(e=>{
+  eventos().filter(e=>(!hasta||(e.fecha||"").slice(0,10)<=hasta)&&(!modo||ambitoDe(e)===modo)).forEach(e=>{
     if(cuenta(e)&&e.tipo!=="parto"&&!e.stkIgn){ const l0=L.find(x=>matchLote(e,x));
       if(l0&&l0.stockTs&&!((e.fecha||"")>l0.stockTs)&&(e.fecha||"")>=hace30(l0.stockTs)) fuera.push({e,l:l0,motivo:"antes"});
       else if(!l0&&e.mov!=="lote") fuera.push({e,l:null,motivo:"sinlote"}); }
@@ -1638,10 +1648,10 @@ function stockMatriz(k){
 function fechaConteoTxt(k){ const f=[...new Set((k.L||[]).filter(l=>!l.borrado).map(l=>(l.stockTs||"").slice(0,10)).filter(Boolean))].sort();
   return !f.length?"sin fecha":f.length===1?fmtD(f[0]):`${fmtD(f[0])} al ${fmtD(f[f.length-1])}`; }
 function stockCard(){
-  const E=estab(), k=stockCalc(E);
-  if(!k.L.length) return `<div class="card"><h3 style="margin-top:0">Stock</h3><p class="muted" style="margin:0">Todavía no hay lotes. Cargalos en Oficina → Lotes con sus cabezas por categoría.</p></div>`;
-  const ha=haCria(E), sg=v=>v?`${v>0?"+":"−"}${f0(Math.abs(v))}`:"";
-  return `<div class="card" id="stock"><h3 style="margin-top:0">Stock de ${esc(E.nombre)}</h3>
+  const E=estab(), md=modoFiltro(), k=stockCalc(E,null,md);
+  if(!k.L.length) return `<div class="card"><h3 style="margin-top:0">Stock${md?" · "+(md==="feedlot"?"Feedlot":"Cría"):""}</h3><p class="muted" style="margin:0">${md==="feedlot"?"Todavía no hay corrales. Se cargan en Oficina → Lotes marcando \"Lote de corral / encierre\", o en Feedlot → Corrales.":md==="cria"?"No hay lotes de cría (todos los lotes son corrales).":"Todavía no hay lotes. Cargalos en Oficina → Lotes con sus cabezas por categoría."}</p></div>`;
+  const ha=md==="feedlot"?0:haCria(E), sg=v=>v?`${v>0?"+":"−"}${f0(Math.abs(v))}`:"";
+  return `<div class="card" id="stock"><h3 style="margin-top:0">Stock de ${esc(E.nombre)}${md?` · ${md==="feedlot"?"Feedlot (corrales)":"Cría"}`:""}</h3>
     <div class="kpis" style="margin-bottom:10px"><div class="kpi"><span>Cabezas</span><b>${f0(k.tot)}</b></div><div class="kpi"><span>Vientres</span><b>${f0(k.vientres)}</b></div><div class="kpi"><span>EV</span><b>${f1(k.ev)}</b></div>${ha?`<div class="kpi"><span>EV/ha</span><b>${f1(k.ev/ha)}</b></div>`:""}</div>
     <div class="scroll"><table><thead><tr><th>Categoría</th><th>Conteo<br><span class="small muted" style="font-weight:400">(${fechaConteoTxt(k)})</span></th><th>Actual</th><th>Nacim.</th><th>Entradas</th><th>Muertes</th><th>Salidas</th></tr></thead><tbody>
       ${k.filas.map(r=>`<tr><td>${esc(r.c.nombre)}${r.c.vientre?` <span class="small muted">(vientre)</span>`:""}</td><td>${f0(r.conteo)}</td><td><b>${f0(r.actual)}</b></td><td>${r.nac?"+"+f0(r.nac):""}</td><td>${r.ent?"+"+f0(r.ent):""}</td><td>${r.mue?"−"+f0(r.mue):""}</td><td>${r.sal?"−"+f0(r.sal):""}</td></tr>`).join("")}
@@ -2053,7 +2063,7 @@ const mesTxt = m => m ? `${MESES_L[Number(m.slice(5,7))-1]} ${m.slice(0,4)}` : "
 const perNov = () => PERIODOS.find(x=>x[0]===(S.novPer||"semana"))||PERIODOS[1];
 function novedadesDe(per){
   const p=PERIODOS.find(x=>x[0]===(per||"semana"))||PERIODOS[1], desde=desdeDias(p[2]);
-  return eventos().filter(e=>(e.tipo==="novedad"||(e.tipo==="lote"&&!e.auto&&(e.categoria||String(e.obs||"").trim())))&&(e.fecha||"").slice(0,10)>=desde)
+  return eventos().filter(e=>enModo(e)&&(e.tipo==="novedad"||(e.tipo==="lote"&&!e.auto&&(e.categoria||String(e.obs||"").trim())))&&(e.fecha||"").slice(0,10)>=desde)
     .sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
 }
 function novedadesCard(){
