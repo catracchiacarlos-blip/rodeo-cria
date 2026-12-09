@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v125";
+const APP_VER = "rc-v126";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -922,7 +922,25 @@ function formSanidad(f){
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
 }
 
+/* 09/12/2026: recorrida de feedlot (filtro Feedlot o corrales marcados): estado del corral, comederos, bebidas, bosta y novedades de feedlot */
+const NOVEDADES_FL = ["Animal enfermo","Animal caído","Comedero vacío","Comedero con sobrante","Bebida sucia / sin agua","Barro","Alambrado / tranquera","Animal fuera de corral","Otro"];
+const BOSTA = [["normal","Normal"],["blanda","Blanda","warn"],["liquida","Líquida","bad"],["dura","Dura","warn"]];
+const esRecFeed = f => { const ids=fLoteIds(f); return f._lf==="feedlot" || modoFiltro()==="feedlot" || (ids.length>0 && ids.every(id=>esCorral(loteById(id)))); };
+function formLoteFeed(f){
+  const ids=fLoteIds(f);
+  return `<h1>Recorrida de corrales</h1>
+  ${lotePick(f)}
+  ${fld("Fecha y hora", inp("fecha",f.fecha,{type:"datetime-local"}))}
+  ${fld("Estado del corral", seg("estCorral",BRM,f.estCorral),"Piso, barro, pista.")}
+  ${fld("Comederos", seg("comederos",[["bueno","Bien"],["vacio","Vacíos","warn"],["sobrante","Con sobrante","warn"],["sucio","Sucios","bad"]],f.comederos))}
+  ${fld("Bebidas", seg("bebida",BRM,f.bebida),"Nivel y limpieza del agua.")}
+  ${fld("Bosta", seg("bosta",BOSTA,f.bosta))}
+  ${fld("Cabezas contadas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric",ph:"Opcional"}), ids.length?`En la planilla figuran ${ids.reduce((a,id)=>a+cabLote(loteById(id)),0)} cabezas${ids.length>1?" entre los corrales marcados":""}.`:"")}
+  ${fld("Novedad", chipsPick("categoria",NOVEDADES_FL,f.categoria), "Opcional. Tocá de nuevo para sacarla.")}
+  ${fld("Detalle / observaciones", `<textarea data-f="obs" placeholder="Contá qué viste. Podés dictar con el micrófono del teclado">${esc(f.obs||"")}</textarea>`)}`;
+}
 function formLote(f){
+  if(esRecFeed(f)){ f.movimiento="control"; return formLoteFeed(f); }
   const l=f.loteId&&loteById(f.loteId);
   return `<h1>Recorrida y novedades</h1>
   ${lotesE().length?lotePick(f):fld("Lote / rodeo", inp("lote",f.lote,{ph:"Nombre del lote"}))}
@@ -1102,7 +1120,7 @@ function construir(f){
     r.categoria="ternero";
   } else {
     const a=identOf(f,"animal"); r.animal=a.id; r.ident=a.ident; r.sena=a.sena;
-    ["categoria","causa","resultado","valor","momento","sexo","aptitud","tricho","campylo","tarea","producto","madre","pastura","remanente","aguada","movimiento","servicio","torosIds","vientres","toros","parcela","haParcela","bebida","molino","alambrado","mov","destino","loteDestId","pajuela","inseminador","potreroDesde"].forEach(k=>{ if(f[k]!=null&&f[k]!=="") r[k]=f[k]; });
+    ["categoria","causa","resultado","valor","momento","sexo","aptitud","tricho","campylo","tarea","producto","madre","pastura","remanente","aguada","movimiento","servicio","torosIds","vientres","toros","parcela","haParcela","bebida","molino","estCorral","comederos","bosta","alambrado","mov","destino","loteDestId","pajuela","inseminador","potreroDesde"].forEach(k=>{ if(f[k]!=null&&f[k]!=="") r[k]=f[k]; });
     if(f.tipo==="muerte"||f.tipo==="tratamiento"||(f.tipo==="pesada"&&f.categoria==="ternera")){ if(f.categoria==="ternera"){ r.categoria="ternero"; r.sexo="H"; } else if(f.categoria==="ternero") r.sexo="M"; else delete r.sexo; }
     if(f.peso!=null) r.peso=num(f.peso); if(f.ce!=null) r.ce=num(f.ce); if(f.edad!=null) r.edad=num(f.edad); if(f.cantidad!=null) r.cantidad=num(f.cantidad); if(f.cabezas!=null&&f.cabezas!=="") r.cabezas=num(f.cabezas);
     if(f.tipo==="lote") r.resultado=f.movimiento||"control";
@@ -1513,7 +1531,7 @@ function detEv(e){
   else if(e.tipo==="tratamiento") d=dondeEv(e)+`${num(e.cabezas)>1?num(e.cabezas)+" × ":""}${e.categoria||""} ${e.animal?fmtEID(e.animal):""} · ${e.causa||"sin enfermedad"}${e.producto?" · "+e.producto:""}`;
   else if(e.tipo==="sanidad") d=`${e.detalle||""}${e.cantidad?" · "+e.cantidad+" animales":""}`;
   else if(e.tipo==="toro") d=`${fmtEID(e.animal)} · ${e.resultado}`;
-  else if(e.tipo==="lote") d=`${e.lote||""} · ${({ingreso:"entrada",egreso:"salida",parcela:"cambio de parcela"})[e.movimiento]||"control"}${e.desdePotrero?" (viene del potrero "+e.desdePotrero+")":""}${e.haciaPotrero?" (va al potrero "+e.haciaPotrero+")":""}${e.parcelaAnt&&e.movimiento==="parcela"?" · parcela "+e.parcelaAnt+" →":""}${e.parcela?" · parcela "+e.parcela+(num(e.haParcela)?" ("+f1(num(e.haParcela))+" ha)":""):""}${e.pastura?" · pastura "+e.pastura:""}${e.remanente?" · rem. "+e.remanente:""}${e.aguada?" · aguada "+e.aguada:""}${e.categoria?" · "+e.categoria:""}${e.obs?" · "+e.obs.slice(0,50):""}`;
+  else if(e.tipo==="lote") d=`${e.lote||""} · ${({ingreso:"entrada",egreso:"salida",parcela:"cambio de parcela"})[e.movimiento]||"control"}${e.desdePotrero?" (viene del potrero "+e.desdePotrero+")":""}${e.haciaPotrero?" (va al potrero "+e.haciaPotrero+")":""}${e.parcelaAnt&&e.movimiento==="parcela"?" · parcela "+e.parcelaAnt+" →":""}${e.parcela?" · parcela "+e.parcela+(num(e.haParcela)?" ("+f1(num(e.haParcela))+" ha)":""):""}${e.pastura?" · pastura "+e.pastura:""}${e.remanente?" · rem. "+e.remanente:""}${e.aguada?" · aguada "+e.aguada:""}${e.estCorral?" · corral "+e.estCorral:""}${e.comederos?" · comederos "+({bueno:"bien",vacio:"vacíos",sobrante:"con sobrante",sucio:"sucios"}[e.comederos]||e.comederos):""}${e.bebida?" · bebida "+e.bebida:""}${e.bosta?" · bosta "+e.bosta:""}${e.categoria?" · "+e.categoria:""}${e.obs?" · "+e.obs.slice(0,50):""}`;
   else if(e.tipo==="entore"){ const tp=num(e.toros)&&num(e.vientres)?` (${f1(num(e.toros)/num(e.vientres)*100)}%)`:""; d=`${e.lote||""} · ${e.movimiento==="fin"?"salen los toros":"inicio"}${e.servicio&&e.movimiento!=="fin"?" · "+((SERVICIOS.find(x=>x[0]===e.servicio)||[,e.servicio])[1]):""}${num(e.vientres)?" · "+f0(num(e.vientres))+" vientres":""}${num(e.toros)?" · "+f0(num(e.toros))+" toros"+tp:""}`; }
   else if(e.tipo==="hacienda"&&e.mov==="lote"){ const lo=e.loteId&&loteById(e.loteId), ld=e.loteDestId&&loteById(e.loteDestId), o=(lo&&lo.nombre)||e.lote||"?", a=(ld&&ld.nombre)||e.loteDest||String(e.destino||"").replace(/^lote /,"")||"?";
     /* 09/12/2026: el pase muestra de qué corral/lote sale y a cuál entra */
@@ -2141,7 +2159,7 @@ async function compartirInforme(key,fmt){
 }
 const btnsInf=key=>`<div class="noinf"><div class="lbl" style="margin:12px 0 6px">Compartir por WhatsApp</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn solid" data-inf="${key}" data-fmt="pdf">PDF</button><button class="btn solid" data-inf="${key}" data-fmt="xlsx">Excel</button><button class="btn" data-share="${key}">Copiar texto</button></div></div>`;
 function csv(rs){
-  const cols=["fecha","tipo","campana","animal","ident","sena","madre","madreIdent","madreSena","sexo","estado","resultado","valor","peso","dificultad","causa","categoria","potrero","parcela","haParcela","lote","detalle","producto","cantidad","ce","aptitud","tricho","campylo","pastura","remanente","aguada","movimiento","cabezas","bebida","molino","alambrado","mov","kgTot","destino","servicio","pajuela","inseminador","operario","obs","lat","lng"];
+  const cols=["fecha","tipo","campana","animal","ident","sena","madre","madreIdent","madreSena","sexo","estado","resultado","valor","peso","dificultad","causa","categoria","potrero","parcela","haParcela","lote","detalle","producto","cantidad","ce","aptitud","tricho","campylo","estCorral","comederos","bosta","pastura","remanente","aguada","movimiento","cabezas","bebida","molino","alambrado","mov","kgTot","destino","servicio","pajuela","inseminador","operario","obs","lat","lng"];
   const q=v=>{ v=v==null?"":String(v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; };
   const body=[cols.join(";")].concat(rs.map(r=>cols.map(c=>q(c==="campana"?campOf(r):r[c])).join(";"))).join("\n");
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob(["﻿"+body],{type:"text/csv"})); a.download=`rodeo-cria-${S.set.estab}-${todayStr()}.csv`; a.click();
