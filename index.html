@@ -301,7 +301,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v84";
+const APP_VER = "rc-v85";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -405,6 +405,9 @@ const compTxt = l => {
 };
 const cargaTxt = l => { const h=num(l.ha), cab=cabLote(l), mx=num(l.cargaMax); if(!h||!cab) return ""; const c=cab/h; return " · "+f1(c)+(mx?" de "+f1(mx):"")+" cab/ha"+(mx&&c>mx?" (pasada de carga)":""); };
 const diasDesde = s => s ? Math.max(0,Math.floor((Date.now()-new Date(s.slice(0,10)+"T12:00"))/864e5)) : null;
+/* peso promedio del lote (corrales): el peso es el del día del conteo; con la GDP se estima el de hoy (pedido de Carlos, 09/12/2026) */
+const pesoLote = l => { const p=num(l&&l.peso); if(p==null) return null; const f=l.pesoFecha||(l.stockTs||"").slice(0,10)||null, g=num(l.gdp), d=f?Math.max(0,Math.round((Date.parse(todayStr()+"T12:00")-Date.parse(f+"T12:00"))/864e5)):null;  /* días de calendario */
+  return {p, f, g, d, hoy: g!=null&&d!=null ? p+g*d : null}; };
 const ubicTxt = (u,l) => { if(!u.potrero) return ""; const dp=u.pdesde?diasDesde(u.pdesde):null, hp=num(u.haParcela), cab=l?cabLote(l):0;
   return "Potrero "+esc(u.potrero)+(u.parcela?" · parcela "+esc(u.parcela)+(hp?` (${f1(hp)} ha${cab?" · "+f1(cab/hp)+" cab/ha":""})`:"")+(dp!=null?(dp===0?" desde hoy":` hace ${dp} d`):""):""); };
 function ubicLote(l){
@@ -1636,9 +1639,9 @@ function stockCard(){
       <tr><td><b>Total</b></td><td><b>${f0(k.filas.reduce((a,r)=>a+r.conteo,0))}</b></td><td><b>${f0(k.tot)}</b></td><td>${sg(k.filas.reduce((a,r)=>a+r.nac,0))}</td><td>${sg(k.filas.reduce((a,r)=>a+r.ent,0))}</td><td>${sg(-k.filas.reduce((a,r)=>a+r.mue,0))}</td><td>${sg(-k.filas.reduce((a,r)=>a+r.sal,0))}</td></tr>
     </tbody></table></div>
     <div class="lbl" style="margin:12px 0 4px">Por lote</div>
-    <div class="scroll"><table><thead><tr><th>Lote</th><th>Conteo<br><span class="small muted" style="font-weight:400">(fecha)</span></th><th>Actual</th><th>+</th><th>−</th></tr></thead><tbody>
-      ${k.lotes.map(x=>`<tr><td>${esc(x.l.nombre)}</td><td>${f0(x.conteo)}${x.l.stockTs?`<br><span class="small muted">(${fmtD(x.l.stockTs.slice(0,10))})</span>`:(x.l.id?`<br><span class="small muted">(sin fecha)</span>`:"")}</td><td><b>${f0(x.actual)}</b></td><td>${x.mas?"+"+f0(x.mas):""}</td><td>${x.menos?"−"+f0(x.menos):""}</td></tr>`).join("")}
-    </tbody></table></div>
+    ${(()=>{ const hayP=k.lotes.some(x=>pesoLote(x.l)); return `<div class="scroll"><table><thead><tr><th>Lote</th><th>Conteo<br><span class="small muted" style="font-weight:400">(fecha)</span></th><th>Actual</th><th>+</th><th>−</th>${hayP?`<th>Peso al conteo<br><span class="small muted" style="font-weight:400">(kg)</span></th><th>Peso hoy<br><span class="small muted" style="font-weight:400">(estimado)</span></th>`:""}</tr></thead><tbody>
+      ${k.lotes.map(x=>{ const w=pesoLote(x.l); return `<tr><td>${esc(x.l.nombre)}</td><td>${f0(x.conteo)}${x.l.stockTs?`<br><span class="small muted">(${fmtD(x.l.stockTs.slice(0,10))})</span>`:(x.l.id?`<br><span class="small muted">(sin fecha)</span>`:"")}</td><td><b>${f0(x.actual)}</b></td><td>${x.mas?"+"+f0(x.mas):""}</td><td>${x.menos?"−"+f0(x.menos):""}</td>${hayP?`<td>${w?f0(w.p)+(w.f?`<br><span class="small muted">(${fmtD(w.f)})</span>`:""):""}</td><td>${w&&w.hoy!=null?`<b>${f0(w.hoy)}</b><br><span class="small muted">(${w.d} d × ${f1(w.g)} kg)</span>`:(w?`<span class="small muted">sin GDP</span>`:"")}</td>`:""}</tr>`; }).join("")}
+    </tbody></table></div>`; })()}
     ${(()=>{ const P=stockPotrero(k); return `<div class="lbl" style="margin:12px 0 4px">Por potrero (cabezas actuales)</div>${P.filas.some(f=>!f.g.sin&&!f.ha)?`<p class="small muted" style="margin:0 0 4px">Para ver la carga, cargá las ha en Oficina → Lotes → Potreros y hectáreas.</p>`:""}
     <div class="scroll"><table><thead><tr>${hayCampos(E)?"<th>Campo</th>":""}<th>Potrero</th><th>Lotes</th>${P.cols.map(r=>`<th>${esc(r.c.nombre)}</th>`).join("")}<th>Total</th><th>Ha</th><th>Cab/ha</th><th>EV/ha</th></tr></thead><tbody>
       ${(hayCampos(E)?P.filas.slice().sort((a,b)=>(a.g.sin-b.g.sin)||campoIdx(a.g.p,E)-campoIdx(b.g.p,E)):P.filas).map(f=>`<tr>${hayCampos(E)?`<td>${f.g.sin?"":esc((campoDePot(f.g.p,E)||{}).nombre||"Sin campo")}</td>`:""}<td>${esc(f.g.sin?"Sin potrero":f.g.p)}</td><td class="small">${esc(f.lotes.join(", "))}</td>${f.v.map(v=>`<td>${v?f0(v):""}</td>`).join("")}<td><b>${f0(f.tot)}</b></td><td>${f.ha?f1(f.ha):""}</td><td>${f.ha?f1(f.tot/f.ha):""}</td><td>${f.ha?f1(f.ev/f.ha):""}</td></tr>`).join("")}
@@ -2057,7 +2060,8 @@ function novedadesCard(){
 const compDet = (comp,E) => catsE(E).filter(c=>num((comp||{})[c.id])).map(c=>`${c.nombre} ${f0(num(comp[c.id]))}`).join(", ");
 function recuentoRec(l,ts,E,viejo){
   const comp={...(l.comp||{})}, tot=Object.values(comp).reduce((a,v)=>a+(num(v)||0),0);
-  return {clase:"evento", id:uid(), estab:S.set.estab, tipo:"recuento", fecha:ts, operario:viejo?"":S.set.operario, usuario:viejo?"":(S.set.usrId||""), potrero:l.potrero||"", lote:l.nombre, loteId:l.id, comp, cabezas:tot, detalle:compDet(comp,E), obs:""};
+  const pe=num(l.peso)!=null&&(l.pesoFecha||"")===String(ts||"").slice(0,10) ? {peso:num(l.peso)} : {};
+  return {...pe, clase:"evento", id:uid(), estab:S.set.estab, tipo:"recuento", fecha:ts, operario:viejo?"":S.set.operario, usuario:viejo?"":(S.set.usrId||""), potrero:l.potrero||"", lote:l.nombre, loteId:l.id, comp, cabezas:tot, detalle:compDet(comp,E), obs:""};
 }
 const fT = x => x&&x.endsWith("T00:00") ? fmtD(x) : fmtDT(x);
 const recuentosEv = () => eventos().filter(e=>e.tipo==="recuento");
@@ -2433,6 +2437,7 @@ function formLoteEd(l){
     ${fld("Lote",`<input type="text" id="le-nombre" value="${esc(l.nombre||"")}" placeholder="Ej. Vacas 1° servicio">`,l._nuevo?"Opcional. Vacío sin animales: se guarda solo el potrero. Vacío con animales: el lote toma el nombre del potrero.":"")}
     <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="le-corral" ${l.corral?"checked":""} style="width:22px;height:22px"> Lote de corral / encierre (no cuenta en la carga ni en la superficie de cría; aparece en Feedlot → recorrida de corrales)</label>
     ${fld("Metros de comedero (corrales)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-mtscom" value="${l.mtsCom??""}" placeholder="Opcional">`,"Para los cm de comedero por cabeza en la auditoría de feedlot.")}
+    <div class="row2">${fld("Peso promedio (kg)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-peso" value="${l.peso??""}" placeholder="Opcional">`,"Es el peso a la fecha del conteo.")}${fld("GDP (kg/día)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-gdp" value="${l.gdp??""}" placeholder="Ej. 1,2">`,"Para estimar el peso de hoy.")}</div>
     <div class="row2">${fld("Parcela",`<input type="text" id="le-parcela" value="${esc(l.parcela||"")}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Ha del lote",`<input type="text" inputmode="decimal" autocomplete="off" id="le-ha" value="${l.ha??""}">`)}${fld("Ha de la parcela",`<input type="text" inputmode="decimal" autocomplete="off" id="le-haparcela" value="${l.haParcela??""}" placeholder="Opcional">`)}</div>
     <div class="row2">${fld("Tipo de pastura",`<input type="text" id="le-pastura" list="dl-pasturas" value="${esc(l.pastura||"")}" placeholder="Elegí o escribí"><datalist id="dl-pasturas">${PASTURAS.map(x=>`<option value="${x}">`).join("")}</datalist>`)}${fld("Carga posible (cab/ha)",`<input type="text" inputmode="decimal" autocomplete="off" id="le-cargamax" value="${l.cargaMax??""}">`)}</div>
@@ -2463,12 +2468,18 @@ function guardarLote(){
   if($("#le-corral").checked) r.corral=true;
   { const mc=num(($("#le-mtscom")||{}).value); if(mc!=null) r.mtsCom=mc; }
   const i=E.lotes.findIndex(x=>x.id===l.id), old=i>=0?E.lotes[i]:null, fIn=($("#le-fechastock").value||"");
+  const pesoIn=num(($("#le-peso")||{}).value), gdpIn=num(($("#le-gdp")||{}).value);
+  if(pesoIn!=null) r.peso=pesoIn; if(gdpIn!=null) r.gdp=gdpIn;
   let ts=old&&old.stockTs||"";
   const oc=(old&&old.comp)||{}, compIgual=Object.keys({...comp,...oc}).every(k=>(num(comp[k])||0)===(num(oc[k])||0)), totIgual=old&&Object.values(comp).reduce((a,v)=>a+(num(v)||0),0)===Object.values(oc).reduce((a,v)=>a+(num(v)||0),0);
   if(old && !compIgual && totIgual && !(fIn && fIn!==ts.slice(0,10))){ /* mismas cabezas repartidas en otras categorías: no es un conteo nuevo, la fecha queda */ }
   else if(!old || !compIgual) ts = (fIn && fIn!==(old&&old.stockTs||"").slice(0,10) && fIn!==todayStr()) ? fIn+"T00:00" : nowLocal();
   else if(fIn && fIn!==ts.slice(0,10)) ts = fIn===todayStr() ? nowLocal() : fIn+"T00:00";
   if(ts) r.stockTs=ts;
+  if(r.peso!=null){   // el peso queda con la fecha del conteo; si no se tocó el peso ni la fecha, conserva la que tenía
+    const fc=(fIn||(ts||"").slice(0,10)||todayStr());
+    r.pesoFecha = (!old || num(old.peso)!==r.peso || (fIn && fIn!==(old.pesoFecha||""))) ? fc : (old.pesoFecha||fc);
+  }
   if(ts && ts!==(old&&old.stockTs||"")){   // conteo nuevo: queda registrado (y el anterior, si no estaba)
     if(old&&old.stockTs&&!recuentosEv().some(x=>x.loteId===old.id&&x.fecha===old.stockTs)) put(recuentoRec(old,old.stockTs,E,true));
     put(recuentoRec(r,ts,E));
