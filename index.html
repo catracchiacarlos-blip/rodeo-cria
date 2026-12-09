@@ -302,7 +302,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v90";
+const APP_VER = "rc-v91";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -937,13 +937,14 @@ function formHacienda(f){
   <p class="small muted" style="margin-top:-6px">Se mueve el lote entero: queda la salida del potrero donde está y la entrada al nuevo. Si pasan solo algunos animales, usá "Pasa a otro lote".</p>
   ${fld("Fecha", inp("fecha",f.fecha,{type:"datetime-local"}))}
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
-  return `<h1>Entradas y salidas de hacienda</h1>
-  ${fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
+  const corr=f._corral&&f.mov==="lote", soloC=l=>!corr||esCorral(l), destL=lotesE().filter(l=>l.id!==f.loteId&&soloC(l)&&(corr||!modoFiltro()||(modoFiltro()==="feedlot")===esCorral(l)));
+  return `<h1>${corr?"Mover animales entre corrales":"Entradas y salidas de hacienda"}</h1>
+  ${corr?"":fld("Movimiento", seg("mov",MOVS,f.mov,"g2"))}
   ${fld("Categoría", chipsPick("categoria",catsVis().map(c=>c.nombre),f.categoria))}
   <div class="row2">${fld("Cabezas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric"}))}${fld("Kg totales", inp("kg",f.kg,{type:"number",mode:"decimal",ph:"Balanza"}))}</div>
   ${fld("Peso promedio (kg)", inp("pesoProm",f.pesoProm,{type:"number",mode:"decimal",ph:"Si no hay kg totales"}))}
-  ${f.mov==="lote"?fld("Lote de origen (de dónde salen)",lotePick(f,true)):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
-  ${f.mov==="lote"?fld("Lote de destino (adónde van)",`<div class="chips">${lotesE().filter(l=>l.id!==f.loteId).map(l=>`<button type="button" class="chip ${f.loteDestId===l.id?"ok":""}" data-set="loteDestId" data-v="${l.id}">${esc(l.nombre)}</button>`).join("")}</div>`)+(lotesE().length<2?`<p class="small muted">Hay un solo lote. Para cambiar animales de potrero usá "Pasa a otro potrero".</p>`:""):fld("Destino / origen", inp("destino",f.destino,{ph:"Ej. remate, frigorífico, otro campo, cesión"}))}
+  ${f.mov==="lote"?fld(corr?"Corral de origen (de dónde salen)":"Lote de origen (de dónde salen)",corr?`<div class="chips">${lotesE().filter(esCorral).map(l=>`<button type="button" class="chip ${f.loteId===l.id?"ok":""}" data-set="loteSel" data-v="${l.id}">${esc(l.nombre)}${(()=>{ const x=stockLote(l); return x&&x.actual?` · ${f0(x.actual)}`:""; })()}</button>`).join("")}</div>`:lotePick(f,true)):SALIDAS.includes(f.mov)&&lotesE().length?fld("Lote (opcional)",lotePick(f,true),"Si no sabés de qué lote salen, dejalo sin marcar: baja el stock total igual."):lotePick(f)}
+  ${f.mov==="lote"?fld(corr?"Corral de destino (adónde van)":"Lote de destino (adónde van)",`<div class="chips">${destL.map(l=>`<button type="button" class="chip ${f.loteDestId===l.id?"ok":""}" data-set="loteDestId" data-v="${l.id}">${esc(l.nombre)}</button>`).join("")}</div>`)+(lotesE().length<2?`<p class="small muted">Hay un solo lote. Para cambiar animales de potrero usá "Pasa a otro potrero".</p>`:""):fld("Destino / origen", inp("destino",f.destino,{ph:"Ej. remate, frigorífico, otro campo, cesión"}))}
   ${fld("Fecha", inp("fecha",f.fecha,{type:"datetime-local"}))}
   ${fld("Observaciones", `<textarea data-f="obs">${esc(f.obs||"")}</textarea>`)}`;
 }
@@ -1245,6 +1246,7 @@ function accFiltrar(){
   const app=$("#app"), hide=(sel,k)=>app.querySelectorAll(sel).forEach(x=>{ if(!accHoja(k(x))) x.remove(); });
   hide("[data-new]", x=>(seccDeHoja(x.dataset.new)||"campo")+"."+x.dataset.new);
   hide("[data-mover]", ()=>"campo.hacienda");
+  hide("[data-movcorral]", ()=>"campo.hacienda");
   hide("[data-sub]", x=>"oficina."+x.dataset.sub);
   hide("[data-fxnew]", ()=>"feedlot.auditorias");
   hide('[data-fxgo="corrales-ed"]', ()=>"feedlot.corrales");
@@ -1326,6 +1328,7 @@ function renderHome(){
       <button class="big" data-new="pedido"><b>Pedidos${lk("campo","pedido")}</b><span>Lo que hace falta en el campo</span></button>
       <button class="big" data-new="instal"><b>Bebidas y molino${lk("campo","instal")}</b><span>Bebidas, molino y alambrados</span></button>
       <button class="big" data-new="hacienda"><b>Entradas y salidas${lk("campo","hacienda")}</b><span>Venta, refugo, compra, traslado</span></button>
+      ${campoModo()!=="cria"&&lotesE().some(esCorral)?`<button class="big wide${campoModo()==="feedlot"?" dark":""}" data-movcorral="1"><b>Mover animales entre corrales${lk("campo","hacienda")}</b><span>Categoría, cabezas, de qué corral a cuál</span></button>`:""}
       ${campoModo()!=="feedlot"?`<button class="big wide" data-mover="1"><b>Mover animales de potrero${lk("campo","hacienda")}</b><span>Categoría, cabezas, de qué potrero a cuál</span></button>`:""}
     </div>
     ${pedidosPend()}
@@ -3734,6 +3737,7 @@ document.addEventListener("click", e=>{
   if(d.cqborrar){ S.chat=[]; try{ speechSynthesis.cancel(); }catch(_){} render(); return; }
   if(d.cqver){ S.chat=[]; render(); return; }
   if(d.new){ nuevo(d.new); return; }
+  if(d.movcorral){ nuevo("hacienda",{mov:"lote",_corral:1,ambito:"feedlot",loteIds:[],loteId:"",lote:""}); return; }
   if(d.mover){ const l=d.mover!=="1"&&loteById(d.mover); nuevo("hacienda",{mov:"traspot",_mover:1,potrero:"",potreroDesde:l?(ubicLote(l).potrero||""):"",parcela:"",loteIds:[],loteId:l?l.id:"",lote:""}); return; }
   if(d.instalar){ instalar(); return; }
   if(d.codnuevo){ let v=($("#cod-nuevo").value||"").trim(); if(/^[a-z]{3}-[a-z0-9]{4}$/i.test(v)) v=v.toUpperCase(); if(!v){ toast("Escribí el código"); return; } S.set.codigo=v; S.codMal=false; S.syncState="idle"; persist(); render(); sync(); return; }
