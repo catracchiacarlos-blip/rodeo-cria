@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v134";
+const APP_VER = "rc-v135";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -385,7 +385,7 @@ const lotesNomDe = e => { const ids=loteIdsDe(e); if(ids.length>1) return ids.ma
 const matchLote = (e,l) => { const ids=loteIdsDe(e); return ids.length ? ids.includes(l.id) : (!!e.lote && norm(e.lote)===norm(l.nombre)); };
 /* hojas donde se pueden marcar varios lotes; parto, muerte y entradas/salidas van a un solo lote porque mueven el stock */
 const LOTE_MULTI = new Set(["novedad","pedido","instal","lote","sanidad","entore","tacto","cc","destete","pesada","ia"]);
-const loteMulti = f => LOTE_MULTI.has(f.tipo) || (f.tipo==="hacienda"&&f.mov==="potrero");   // mover de potrero: se pueden marcar varios lotes
+const loteMulti = f => (LOTE_MULTI.has(f.tipo) && !(f.tipo==="pesada"&&f.modoPes==="prom")) || (f.tipo==="hacienda"&&f.mov==="potrero");   // mover de potrero: se pueden marcar varios lotes
 const fLoteIds = f => f.loteIds&&f.loteIds.length ? f.loteIds.filter(loteById) : (f.loteId&&loteById(f.loteId)?[f.loteId]:[]);
 /* pedido de Carlos (08/12/2026): terneros y terneras por separado. "terneros" era la categoría mezclada de antes:
    se sigue contando, pero en formularios solo aparece si algún lote todavía la tiene cargada. */
@@ -446,6 +446,19 @@ function pesoAlEntrar(r){
   r.pesoMov=Math.round(wm*10)/10;
   const E=estab(); E.lotes=(E.lotes||[]).map(l=>l.id!==ld.id?l:{...l, peso:Math.round(nuevo*10)/10, pesoFecha:(r.fecha||todayStr()).slice(0,10)});
   saveEstab(E); _stk={t:0,k:null};
+}
+/* 10/12/2026: la pesada por promedio actualiza el peso y la fecha del corral. Si en el corral hay un peso de una fecha posterior, no lo pisa.
+   Guarda lo que había antes para volverlo atrás si se borra la pesada. Con el peso anterior calcula la GDP real del período (solo la informa). */
+function pesoPromAlCorral(r){
+  const l=r.loteId&&loteById(r.loteId), w=num(r.peso), fc=String(r.fecha||"").slice(0,10); if(!l||!w||!fc) return "Pesada guardada";
+  const nom=(esCorral(l)?(/^\d+$/.test(l.nombre)?"corral ":""):"lote ")+l.nombre;
+  if(l.pesoFecha && l.pesoFecha>fc && !(r.pesoLoteAnt&&num(l.peso)===r.pesoLoteAnt.nuevo)) return `Pesada guardada. El ${nom} ya tiene un peso del ${fDia(l.pesoFecha)} (más nuevo): no se cambió`;
+  const ant=r.pesoLoteAnt||{peso:l.peso??null, pesoFecha:l.pesoFecha??null, gdp:l.gdp??null};
+  ant.nuevo=w; r.pesoLoteAnt=ant;
+  let gr=null; if(num(ant.peso)&&ant.pesoFecha&&ant.pesoFecha<fc){ const d=Math.round((Date.parse(fc+"T12:00")-Date.parse(ant.pesoFecha+"T12:00"))/864e5); if(d>0) gr=(w-num(ant.peso))/d; }
+  if(gr!=null) r.gdpReal=Math.round(gr*1000)/1000;
+  const E=estab(); E.lotes=(E.lotes||[]).map(x=>x.id!==l.id?x:{...x, peso:Math.round(w*10)/10, pesoFecha:fc}); saveEstab(E); _stk={t:0,k:null};
+  return `Peso del ${nom} actualizado: ${f0(w)} kg al ${fDia(fc)}`+(gr!=null?` · ganó ${String(Math.round(gr*100)/100).replace(".",",")} kg/día desde el ${fDia(ant.pesoFecha)}`:"");
 }
 /* peso promedio del lote (corrales): el peso es el del día del conteo; con la GDP se estima el de hoy (pedido de Carlos, 09/12/2026) */
 /* lote sin peso cargado: se toma el de los animales que entraron con kg (pases entre lotes y entradas), promedio ponderado (09/12/2026) */
@@ -1044,7 +1057,21 @@ function formInstal(f){
   ${masDatos(f)}`;
 }
 /* ----- manga: carga en serie ----- */
+/* 10/12/2026: pesada por promedio del corral (además de la individual): el peso y la fecha pasan a ser el dato del corral */
+function pesModoSeg(f){ return S.editId?"":fld("Cómo se pesa", seg("modoPes",[["ind","Individual (animal por animal)"],["prom","Promedio del corral"]],f.modoPes||"ind","g2")); }
+function formPesProm(f){
+  const l=f.loteId&&loteById(f.loteId), pl=l&&pesoLote(l);
+  const act=pl?`<p class="small muted" style="margin:6px 0 0">Peso actual del ${esCorral(l)?"corral":"lote"}: <b>${f0(pl.p)} kg</b>${pl.f?" al "+fDia(pl.f):""}${pl.hoy!=null&&pl.d?` · estimado hoy ${f0(pl.hoy)} kg (GDP ${String(pl.g).replace(".",",")})`:""}</p>`:(l?`<p class="small muted" style="margin:6px 0 0">El ${esCorral(l)?"corral":"lote"} todavía no tiene peso cargado.</p>`:"");
+  const cab=l?cabLote(l):0;
+  return `<h1>Pesada por promedio</h1>
+  <div class="card">${pesModoSeg(f)}${lotePick(f,true)||fld("Lote / corral", inp("lote",f.lote,{ph:"Ej. corral 4"}))}${act}
+  <div class="row2">${fld("Fecha de la pesada", inp("fecha",(f.fecha||"").slice(0,10),{type:"date"}))}${fld("Peso promedio (kg)", inp("peso",f.peso,{type:"number",mode:"decimal",cls:"idin",id:"in-peso"}))}</div>
+  <div class="row2">${fld("Cabezas pesadas", inp("cabezas",f.cabezas,{type:"number",mode:"numeric",ph:cab?"Hay "+f0(cab):"Opcional"}),"Opcional: si se pesó una parte")}${fld("Categoría", modoFiltro()==="feedlot"?seg("categoria",CATS_MT,f.categoria,"g3"):seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],f.categoria))}</div>
+  <p class="small muted" style="margin:4px 0 0">Al guardar, el peso y la fecha quedan como el dato del ${l&&!esCorral(l)?"lote":"corral"} (Oficina → Lotes) y desde ahí se estima el peso de hoy con la GDP.</p></div>
+  ${masDatos(f)}`;
+}
 function formSerie(f){
+  if(f.tipo==="pesada"&&f.modoPes==="prom") return formPesProm(f);
   const t=f.tipo, titulo={tacto:"Tacto",cc:"Condición corporal",destete:"Destete",pesada:"Pesada",ia:"Inseminación"}[t];
   let res="";
   if(t==="tacto") res=fld("Resultado", seg("resultado",[["cabeza","Cabeza"],["cuerpo","Cuerpo"],["cola","Cola"],["vacia","Vacía","bad"]],f.resultado,"xl"));
@@ -1056,7 +1083,7 @@ function formSerie(f){
   <div class="card">${lotePick(f)}<div class="row2">${fld("Lote / rodeo", inp("lote",f.lote,{ph:"Ej. vacas 2° servicio"}))}${t==="tacto"||t==="cc"?fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaq."]],f.categoria||"vaca")):fld("Fecha", inp("fecha",f.fecha.slice(0,10),{type:"date"}))}</div>
   ${t==="ia"?fld("Categoría", seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"]],f.categoria||"vaca"))+fld("Servicio", seg("servicio",IA_SERV,f.servicio))+`<div class="row2">${fld("Toro / pajuela", selBase("pajuelas","pajuela",f.pajuela,"Elegir toro…"))}${fld("Inseminador", selBase("inseminadores","inseminador",f.inseminador,"Elegir (opcional)…"))}</div>${altaBase(f)}`:""}
   ${t==="cc"?fld("Momento", seg("momento",[["servicio","Servicio"],["tacto","Tacto"],["preparto","Preparto"],["destete","Destete"]],f.momento)):""}
-  ${t==="pesada"?fld("Categoría", modoFiltro()==="feedlot"?seg("categoria",CATS_MT,f.categoria,"g3"):seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],f.categoria)):""}</div>
+  ${t==="pesada"?pesModoSeg(f)+fld("Categoría", modoFiltro()==="feedlot"?seg("categoria",CATS_MT,f.categoria,"g3"):seg("categoria",[["vaca","Vaca"],["vaquillona","Vaquillona"],["ternero","Ternero"],["toro","Toro"]],f.categoria)):""}</div>
   ${idBlock("animal",f,t==="destete"?"Ternero":t==="ia"?"Caravana de la vaca":"Animal",t!=="destete"&&t!=="ia")}
   ${res}
   ${t==="tacto"?`<p class="small muted">Al tocar el resultado se guarda y pasa a la siguiente.</p>`:""}
@@ -1098,6 +1125,7 @@ function renderBases(){
 }
 const IA_SERV=[["iatf","IATF"],["celo","IA a celo"],["resinc","Re-IATF"]];
 const iaServ = v => (IA_SERV.find(x=>x[0]===v)||[,v||""])[1];
+const pesN = r => r.modoPes==="prom" ? (num(r.cabezas)||num(r.cabezasCorral)||1) : 1;   /* 10/12/2026: una pesada por promedio cuenta por sus cabezas */
 function serieTxt(r){ return r.tipo==="ia"?[iaServ(r.servicio),r.pajuela?"toro "+r.pajuela:"",r.inseminador?"insem. "+r.inseminador:""].filter(Boolean).join(" · "):r.tipo==="tacto"?(r.resultado==="vacia"?"Vacía":"Preñada · "+r.resultado):r.tipo==="cc"?"CC "+String(r.valor).replace(".",","):(r.peso?r.peso+" kg":"")+(r.sexo?" · "+r.sexo:""); }
 function serieResumen(t){
   const rs=S.serie.map(id=>S.R[id]).filter(r=>r&&!r.borrado);
@@ -1133,6 +1161,7 @@ function construir(f){
     if(f.lista) r.lista=f.lista;
     if(f.tipo==="toro") r.resultado = f.aptitud==="no"||f.tricho==="pos"||f.campylo==="pos" ? "no apto" : (f.aptitud==="apto"&&f.tricho==="neg"&&f.campylo==="neg") ? "apto" : "pendiente";
     if(f.tipo==="tacto") r.estado = f.resultado==="vacia" ? "vacia" : "preñada";
+    if(f.tipo==="pesada"&&f.modoPes==="prom"){ r.modoPes="prom"; r.animal=""; r.ident="sin"; r.fecha=String(f.fecha||"").slice(0,10)+"T12:00"; if(r.cabezas==null){ const l=loteById(f.loteId); const c=l?cabLote(l):0; if(c) r.cabezasCorral=c; } }
   }
   if(f.tipo==="tratamiento" && enfOtra(f.causa) && f.causaOtra!=null) r.causa=String(f.causaOtra).trim();
   if(f.tipo==="sanidad" && f.tarea){ const t=estab().plan.find(x=>x.id===f.tarea); r.detalle=t?t.grupo+": "+t.nombre:"Otra"; }
@@ -1146,6 +1175,8 @@ function validar(f){
     if(!f.sexo) return "Marcá si es macho o hembra";
     if(f.terneroTipo!=="prov" && !String(f.ternero||"").trim()) return "Falta la caravana del ternero";
   }
+  if(f.tipo==="pesada"&&f.modoPes==="prom"){ if(!f.loteId&&!String(f.lote||"").trim()) return "Elegí el corral"; if(!(num(f.peso)>0)) return "Falta el peso promedio"; if(!String(f.fecha||"").trim()) return "Falta la fecha";
+    if(f.cabezas!=null&&String(f.cabezas).trim()!==""&&!(num(f.cabezas)>=1)) return "Las cabezas tienen que ser 1 o más"; return ""; }
   if(["muerte","tratamiento","toro","tacto","destete","pesada"].includes(f.tipo) && !(["muerte","tratamiento"].includes(f.tipo)&&num(f.cabezas)>1) && (f.animalTipo||"visual")!=="sin" && !String(f.animal||"").trim()) return "Falta la identificación del animal";
   if(f.tipo==="muerte" && !f.categoria) f.categoria="ternero";
   if(f.tipo==="tratamiento"){
@@ -1216,10 +1247,12 @@ function guardar(){
   if(S.editId){ const o=S.R[S.editId]; ["desdePotrero","parcelaAnt","haciaPotrero","auto"].forEach(k=>{ if(o&&o[k]!=null&&r[k]==null) r[k]=o[k]; }); }
   if(!S.editId && r.tipo==="hacienda" && r.mov==="lote") pesoAlMover(r);
   if(!S.editId && r.tipo==="hacienda" && ENTRADAS.includes(r.mov)) pesoAlEntrar(r);
+  let msgPes="";
+  if(r.tipo==="pesada" && r.modoPes==="prom"){ if(S.editId){ const o=S.R[S.editId]; if(o&&o.pesoLoteAnt) r.pesoLoteAnt=o.pesoLoteAnt; } msgPes=pesoPromAlCorral(r); }
   put(r); vibrar();
   if(f.potrero) S.set.potrero=f.potrero; if(f.lote){ S.set.lote=f.lote; S.set.loteId=f.loteId||""; S.set.loteIds=LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[]); }
   S.set.ultLote={...(S.set.ultLote||{}), [f.tipo]:{potrero:f.potrero||"", lote:f.lote||"", loteId:f.loteId||"", loteIds:LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[])}}; persist();
-  const serie=["tacto","cc","destete","pesada","ia"].includes(f.tipo) && !S.editId;
+  const serie=["tacto","cc","destete","pesada","ia"].includes(f.tipo) && !S.editId && !(f.tipo==="pesada"&&f.modoPes==="prom");
   if(serie){
     S.serie.push(r.id);
     S.f={tipo:f.tipo, fecha:["destete","pesada","ia"].includes(f.tipo)?f.fecha:nowLocal(), lote:f.lote, loteId:f.loteId, loteIds:fLoteIds(f), categoria:f.categoria, momento:f.momento, animalTipo:f.animalTipo, potrero:f.potrero, sexo:""};
@@ -1233,6 +1266,7 @@ function guardar(){
     S.f=null; nuevo("parto",{potrero:f.potrero,lote:f.lote,madreTipo:f.madreTipo});
     return;
   }
+  if(msgPes){ toast(msgPes,6000); S.f=null; S.editId=null; S.view="home"; render(); return; }
   toast(S.editId?"Cambios guardados":sal.length?`Guardado: salida de ${r.desdePotrero} y entrada a ${r.potrero}`:r.parcelaAnt?`Guardado: parcela ${r.parcelaAnt} → ${r.parcela}`:"Guardado");
   S.f=null; S.editId=null; S.view="home"; render();
 }
@@ -1535,6 +1569,7 @@ function detEv(e){
   else if(e.tipo==="instal") d=`${e.resultado||""}${e.bebida?" · bebida "+e.bebida:""}${e.molino?" · molino "+e.molino:""}${e.alambrado?" · alambr. "+e.alambrado:""}`;
   else if(e.tipo==="pedido") d=`${e.categoria||""}${e.valor==="urgente"?" · URGENTE":""} · ${e.resultado==="hecho"?"hecho":"pendiente"}${e.obs?" · "+e.obs.slice(0,50):""}`;
   else if(e.tipo==="novedad") d=`${e.categoria||""} ${e.obs?"· "+e.obs.slice(0,50):""}`;
+  else if(e.tipo==="pesada"&&e.modoPes==="prom") d=dondeEv(e)+`Promedio ${f0(num(e.peso))} kg${num(e.cabezas)?" · "+f0(num(e.cabezas))+" cab pesadas":""}${e.categoria?" · "+e.categoria:""}${e.gdpReal!=null?" · GDP "+String(e.gdpReal).replace(".",",")+" kg/d":""}`;
   else if(e.tipo==="recuento") d=`${e.lote||""} · ${f0(num(e.cabezas)||0)} cab${e.detalle?" · "+e.detalle:""}`;
   else d=`${e.animal?fmtEID(e.animal):""} ${serieTxt(e)}`;
   return d;
@@ -1549,7 +1584,7 @@ function renderForm(){
 function renderSavebar(){
   const sb=$("#savebar");
   if(S.view!=="form"||!S.f){ sb.innerHTML=""; return; }
-  const t=S.f.tipo, label=S.editId?"Guardar cambios":t==="tacto"?"Guardar y siguiente":["cc","destete","pesada","ia"].includes(t)?"Guardar y siguiente":"Guardar";
+  const t=S.f.tipo, label=S.editId?"Guardar cambios":t==="tacto"?"Guardar y siguiente":(t==="pesada"&&S.f.modoPes==="prom")?"Guardar y actualizar el corral":["cc","destete","pesada","ia"].includes(t)?"Guardar y siguiente":"Guardar";
   if(t==="tacto"&&!S.editId){ sb.innerHTML=`<div class="savebar"><div class="in"><button class="btn block" data-back="1">Terminar tanda</button></div></div>`; return; }
   sb.innerHTML=`<div class="savebar"><div class="in">${S.editId?`<button class="btn danger" data-del="${S.editId}" style="flex:0 0 auto;padding:0 18px">Borrar</button>`:""}<button class="btn solid" data-save="1">${label}</button></div></div>`;
 }
@@ -1666,7 +1701,7 @@ function metricas(rs){
   const cols=[["n","Registros",r=>r.length]];
   if(t==="parto") cols.push(["M","Machos",r=>r.filter(x=>x.sexo==="M").length],["H","Hembras",r=>r.filter(x=>x.sexo==="H").length],["mu","Muertos",r=>r.filter(x=>x.estado==="muerto").length],["mp","% muertos",r=>f1(pct(r.filter(x=>x.estado==="muerto").length,r.length))],["pn","Peso nac.",r=>{const w=r.map(x=>num(x.peso)).filter(x=>x!=null);return w.length?f1(w.reduce((a,b)=>a+b,0)/w.length):"—";}]);
   if(t==="tacto") cols.push(["pr","% preñez",r=>f1(pct(r.filter(x=>x.resultado!=="vacia").length,r.length))],["ca","Cabeza",r=>r.filter(x=>x.resultado==="cabeza").length],["cu","Cuerpo",r=>r.filter(x=>x.resultado==="cuerpo").length],["co","Cola",r=>r.filter(x=>x.resultado==="cola").length],["va","Vacías",r=>r.filter(x=>x.resultado==="vacia").length]);
-  if(t==="destete"||t==="pesada") cols.push(["pp","Peso prom.",r=>{const w=r.map(x=>num(x.peso)).filter(x=>x!=null);return w.length?f0(w.reduce((a,b)=>a+b,0)/w.length):"—";}],["kg","Kg totales",r=>f0(r.reduce((a,x)=>a+(num(x.peso)||0),0))]);
+  if(t==="destete"||t==="pesada") cols.push(["pp","Peso prom.",r=>{const w=r.filter(x=>num(x.peso)!=null);const n=w.reduce((a,x)=>a+pesN(x),0);return n?f0(w.reduce((a,x)=>a+num(x.peso)*pesN(x),0)/n):"—";}],["kg","Kg totales",r=>f0(r.reduce((a,x)=>a+(num(x.peso)||0)*pesN(x),0))]);
   if(t==="cc") cols.push(["cc","CC prom.",r=>{const w=r.map(x=>num(x.valor)).filter(x=>x!=null);return w.length?f1(w.reduce((a,b)=>a+b,0)/w.length):"—";}],["lo","CC < 2,5",r=>r.filter(x=>num(x.valor)<2.5).length]);
   if(t==="ia") cols.push(["it","IATF",r=>r.filter(x=>x.servicio==="iatf").length],["ic","A celo",r=>r.filter(x=>x.servicio==="celo").length],["ir","Resinc.",r=>r.filter(x=>x.servicio==="resinc").length],["tp","Toros",r=>new Set(r.map(x=>x.pajuela).filter(Boolean)).size]);
   if(t==="toro") cols.push(["ap","Aptos",r=>r.filter(x=>x.resultado==="apto").length],["na","No aptos",r=>r.filter(x=>x.resultado==="no apto").length]);
@@ -3323,7 +3358,7 @@ function consultar(q){
     return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)} se inseminaron ${plural(x.length,"vientre")}. Por servicio: ${cqLista(cqCuenta(x,e=>iaServ(e.servicio)))}. Por toro: ${cqLista(cqCuenta(x,e=>e.pajuela||"sin toro"))}.`, x);
   }
   if(/destet|pesad|cuanto pes|peso/.test(t)){
-    const tp=/destet/.test(t)?"destete":"pesada", x=ev.filter(e=>e.tipo===tp&&filtro(e)), w=x.map(e=>num(e.peso)).filter(v=>v!=null);
+    const tp=/destet/.test(t)?"destete":"pesada", x=ev.filter(e=>e.tipo===tp&&filtro(e)&&e.modoPes!=="prom"), w=x.map(e=>num(e.peso)).filter(v=>v!=null);
     if(!x.length) return R(`No hay ${tp==="destete"?"destetes":"pesadas"} registrados${P?" "+P.label:""}${dondeTxt}.`);
     return R(`${perTxt(P).charAt(0).toUpperCase()+perTxt(P).slice(1)} hay ${plural(x.length,tp==="destete"?"animal destetado":"animal pesado",tp==="destete"?"animales destetados":"animales pesados")}${w.length?`, peso promedio ${f0(avg(w))} kg (de ${f0(Math.min(...w))} a ${f0(Math.max(...w))})`:""}. Último el ${fDia(x.sort((a,b)=>b.fecha.localeCompare(a.fecha))[0].fecha)}.`, x);
   }
@@ -4025,6 +4060,7 @@ document.addEventListener("click", e=>{
   if(d.edit){ editar(d.edit); return; }
   if(d.del){ if(!armar(b,"Tocá de nuevo para borrar")) return; const r=S.R[d.del]; if(r){ r.borrado=true; put(r);
       /* pase borrado: el corral de destino vuelve al peso que tenía antes del pase (si nadie lo cambió después) */
+      { const a=r.modoPes==="prom"&&r.pesoLoteAnt, lp=a&&r.loteId&&loteById(r.loteId); if(lp&&num(lp.peso)===a.nuevo){ const E=estab(); E.lotes=(E.lotes||[]).map(l=>{ if(l.id!==lp.id) return l; const o={...l}; ["peso","pesoFecha","gdp"].forEach(k=>{ if(a[k]==null) delete o[k]; else o[k]=a[k]; }); return o; }); saveEstab(E); } }
       const a=r.pesoDestAnt, ld=a&&r.loteDestId&&loteById(r.loteDestId); if(ld&&num(ld.peso)===a.nuevo){ const E=estab(); E.lotes=(E.lotes||[]).map(l=>{ if(l.id!==ld.id) return l; const o={...l}; ["peso","pesoFecha","gdp"].forEach(k=>{ if(a[k]==null) delete o[k]; else o[k]=a[k]; }); return o; }); saveEstab(E); }
       _stk={t:0,k:null}; } S.serie=S.serie.filter(x=>x!==d.del); if(S.editId===d.del){ S.f=null; S.editId=null; S.view="home"; } toast("Borrado"); render(); return; }
   if(d.sub){ if(d.sub!==S.sub){ S.subHist=(S.subHist||[]).filter(x=>x!==d.sub); S.subHist.push(S.sub); if(S.subHist.length>20) S.subHist.shift(); } S.sub=d.sub; S.subPedida=true; render(); window.scrollTo(0,0); return; }
@@ -4052,6 +4088,7 @@ const auto=(campo,v)=>{ f._auto=f._auto||{}; const cur=String(f[campo]??"").trim
 const sumL=fn=>Ls.reduce((a,x)=>a+(num(fn(x))||0),0);
 if(f.tipo==="sanidad") auto("cantidad", sumL(cabLote));
 if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); auto("toros", sumL(x=>sumCats(x,c=>norm(c.nombre).includes("toro")&&!norm(c.nombre).includes("rechazo")))); } if(!same){ const u=ubicLote(l); if(u.potrero&&!(f.tipo==="lote"&&f.movimiento==="ingreso")&&!(f.tipo==="hacienda"&&(f.mov==="potrero"||f.mov==="lote"))) f.potrero=u.potrero; if(f.tipo==="lote"&&u.parcela&&f.movimiento!=="parcela"){ f.parcela=u.parcela; f.haParcela=u.haParcela!=null?String(u.haParcela):""; } } } const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+    if(k==="modoPes"){ f.modoPes=v; f.loteIds=f.loteId?[f.loteId]:[]; const l0=f.loteId&&loteById(f.loteId); f.lote=l0?l0.nombre:f.lote; if(v==="prom") f.fecha=String(f.fecha||nowLocal()).slice(0,10); render(); return; }
     if(k==="loteTp"){ f.loteId=v; const y=window.scrollY; render(); window.scrollTo(0,y); return; }
     if(k==="potreroDesde"&&f.potreroDesde!==v){ f.loteId=""; }
     if(k==="mov"&&v==="traspot"&&f.mov!=="traspot"){ f.potrero=""; f.potreroDesde=""; f.categoria=""; f.loteId=""; f.loteIds=[]; f.lote=""; }
