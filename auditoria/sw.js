@@ -1,7 +1,7 @@
-// Auditoría de Campo · APSAVET — guarda la app en el celular para que abra sin señal
+// Auditoría Campo · APSAVET — guarda la app en el celular para que abra sin señal
 // Abre siempre al instante desde la copia guardada y, si hay señal, baja la versión nueva
 // en segundo plano (se ve la próxima vez que se abre).
-const VERSION = "au-v1";
+const VERSION = "au-v2";
 const ARCHIVOS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", e => {
