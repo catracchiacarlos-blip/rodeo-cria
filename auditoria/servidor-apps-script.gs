@@ -87,8 +87,9 @@ function doPost(e) {
       var txt = JSON.stringify(r);
       if (txt.length > 49000) throw new Error("Registro demasiado grande: " + r.id);
       var row = [String(r.id), String(r.tipo || ""), ahora, new Date(ahora), txt];
-      if (fila[r.id]) h.getRange(fila[r.id], 1, 1, 5).setValues([row]);
-      else { nuevas.push(row); fila[r.id] = -1; }
+      if (fila[r.id] > 0) h.getRange(fila[r.id], 1, 1, 5).setValues([row]);
+      else if (fila[r.id] < 0) nuevas[-fila[r.id] - 1] = row;
+      else { nuevas.push(row); fila[r.id] = -nuevas.length; }
     });
     if (nuevas.length) h.getRange(h.getLastRow() + 1, 1, nuevas.length, 5).setValues(nuevas);
     return salida_({ ok: true, n: ops.length });
