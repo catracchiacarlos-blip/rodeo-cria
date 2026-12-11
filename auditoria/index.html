@@ -173,7 +173,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0
 // Cuando esté implementado, poner acá su dirección /exec. También se puede pasar en el link: ?api=...
 const API_DEFAULT = "https://script.google.com/macros/s/AKfycby-Qjyg16sgTNJ_gnSPITQj91SR6g9NxsDKPv1QoK5ELbQxC5eE9RsgUufhtCLIZVl-/exec";   // planilla "Auditoría Campo – servidor" (11/12/2026)
 const API_CRIA = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
-const APP_VER = "au-v8";
+const APP_VER = "au-v9";
 const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario", T_ADM = "ac-admin";   // tipos propios: la app de cría no los muestra
 
 /* ---- corrales / grupos que se cargan por campo ---- */
@@ -342,7 +342,10 @@ const puedeHoja = k => { const H=hojasUsr(); return !H || H.includes(k); };
 const audsOk = () => AUDS.filter(A=>puedeHoja(A.id));
 /* 11/12/2026: dos perfiles con el mismo código. Todos entran con el mismo código y trabajan en todos los campos;
    el administrador (Carlos) se identifica con su clave de administrador en el celular. */
-const admRec = () => { const r=S.R[T_ADM]; return r&&!r.borrado?r:null; };
+// 11/12/2026 17:11: Carlos perdió la clave de administrador → se usa un registro nuevo y el anterior queda ignorado.
+// Para volver a resetearla: cambiar ADM_ID (ac-admin-3, …) y publicar.
+const ADM_ID = "ac-admin-2";
+const admRec = () => { const r=S.R[ADM_ID]; return r&&!r.borrado?r:null; };
 const esAdmin = () => S.set.rol==="admin" || (!!S.set.admHash && !!admRec() && admRec().hash===S.set.admHash);
 async function hashClave(c){ const d=new TextEncoder().encode("apsavet-auditoria|"+String(c).trim());
   const h=await crypto.subtle.digest("SHA-256",d); return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
@@ -895,7 +898,7 @@ document.addEventListener("click", e=>{
   if(d.admlogin){ const c=$("#adm-clave").value; if(!c){ toast("Poné la clave"); return; } hashClave(c).then(h=>{ if(admRec()&&admRec().hash===h){ S.set.admHash=h; if(!S.set.nombre){ S.set.nombre="Administrador"; } persist(); S.tab="auditar"; render(); toast("Entraste como administrador"); } else toast("Clave incorrecta"); }); return; }
   if(d.admcrear){ const c=$("#adm-clave").value, c2=$("#adm-clave2").value; if(String(c).trim().length<4){ toast("La clave tiene que tener al menos 4 caracteres"); return; } if(c!==c2){ toast("Las claves no coinciden"); return; }
     if(admRec() && !esAdmin()){ toast("Ya hay un administrador"); return; }
-    hashClave(c).then(h=>{ put({clase:"config", tipo:T_ADM, id:T_ADM, hash:h}); S.set.admHash=h; if(!S.set.nombre) S.set.nombre="Administrador"; persist(); S.tab="auditar"; render(); toast(admRec()?"Clave de administrador guardada":"Listo"); }); return; }
+    hashClave(c).then(h=>{ put({clase:"config", tipo:T_ADM, id:ADM_ID, hash:h}); S.set.admHash=h; if(!S.set.nombre) S.set.nombre="Administrador"; persist(); S.tab="auditar"; render(); toast(admRec()?"Clave de administrador guardada":"Listo"); }); return; }
   if(d.admsalir){ if(!armar(b,"Tocá de nuevo para salir")) return; S.set.admHash=""; persist(); render(); toast("Saliste del modo administrador"); return; }
   if(d.usract){ const u=S.R[d.usract]; if(!u) return; const on=u.activo===true&&!u.pend;
     if(on && !armar(b,"Tocá de nuevo para deshabilitar")) return;
