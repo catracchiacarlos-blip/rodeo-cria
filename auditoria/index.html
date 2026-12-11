@@ -16,7 +16,7 @@
     var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
     if(!ios||!location.search) return;
     var base=location.href.split("?")[0].replace(/index\.html$/,"");
-    var m={name:"Auditoría Campo · APSAVET",short_name:"Auditoría Campo",start_url:base+location.search,scope:base,display:"standalone",
+    var m={id:"/rodeo-cria/auditoria/",name:"Auditoría Campo · APSAVET",short_name:"Auditoría Campo",start_url:base+location.search,scope:base,display:"standalone",
       background_color:"#F3F6F4",theme_color:"#0B3133",lang:"es-AR",
       icons:[{src:base+"icon-192.png",sizes:"192x192",type:"image/png"},{src:base+"icon-512.png",sizes:"512x512",type:"image/png"}]};
     document.querySelector('link[rel="manifest"]').href="data:application/manifest+json,"+encodeURIComponent(JSON.stringify(m));
@@ -173,7 +173,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0
 // Cuando esté implementado, poner acá su dirección /exec. También se puede pasar en el link: ?api=...
 const API_DEFAULT = "https://script.google.com/macros/s/AKfycby-Qjyg16sgTNJ_gnSPITQj91SR6g9NxsDKPv1QoK5ELbQxC5eE9RsgUufhtCLIZVl-/exec";   // planilla "Auditoría Campo – servidor" (11/12/2026)
 const API_CRIA = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
-const APP_VER = "au-v7";
+const APP_VER = "au-v8";
 const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario", T_ADM = "ac-admin";   // tipos propios: la app de cría no los muestra
 
 /* ---- corrales / grupos que se cargan por campo ---- */
