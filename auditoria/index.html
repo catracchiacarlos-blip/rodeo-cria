@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B3133">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Auditoría">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>
+// iPhone: la app instalada no comparte datos con Safari; arranca con el mismo link (código) con el que se instaló
+(function(){
+  try{
+    var ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    if(!ios||!location.search) return;
+    var base=location.href.split("?")[0].replace(/index\.html$/,"");
+    var m={name:"Auditoría de Campo · APSAVET",short_name:"Auditoría",start_url:base+location.search,scope:base,display:"standalone",
+      background_color:"#F3F6F4",theme_color:"#0B3133",lang:"es-AR",
+      icons:[{src:base+"icon-192.png",sizes:"192x192",type:"image/png"},{src:base+"icon-512.png",sizes:"512x512",type:"image/png"}]};
+    document.querySelector('link[rel="manifest"]').href="data:application/manifest+json,"+encodeURIComponent(JSON.stringify(m));
+  }catch(_){}
+})();
+</script>
+<title>Auditoría de Campo · APSAVET</title>
+<style>
+:root{
+  --brand:#0B3133; --brand2:#0A6E6C; --acc:#17BEBB; --bg:#F3F6F4; --card:#fff; --ink:#1B2E30; --mute:#5E7273; --line:#D9E3E1;
+  --ok:#1E7B45; --okbg:#E3F3E8; --warn:#9A6A00; --warnbg:#FFF3D6; --bad:#B42318; --badbg:#FDE7E4; --plan:#2563A8; --planbg:#E4EEFA;
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+header{position:sticky;top:0;z-index:20;background:var(--brand);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
+header .t{flex:1;min-width:0}
+header b{display:block;font-size:18px;line-height:1.15}
+header small{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sync{border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:999px;padding:6px 12px;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#7FD99A;display:inline-block}
+.dot.off{background:#F2B544}.dot.err{background:#FF7A6B}
+main{padding:14px 14px 170px;max-width:760px;margin:0 auto}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{flex:1;border:0;background:none;padding:10px 1px 12px;font-size:12px;min-width:0;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button[aria-current=page]{color:var(--brand2);font-weight:700}
+nav.tabs svg{width:24px;height:24px}
+h1{font-size:23px;margin:4px 0 12px}
+h2{font-size:19px;margin:18px 0 8px}
+h3{font-size:16px;margin:12px 0 6px}
+.muted{color:var(--mute)} .small{font-size:14px}
+.card{background:var(--card);border-radius:var(--r);padding:14px;box-shadow:0 1px 0 var(--line);margin-bottom:12px}
+.field{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
+.field>label,.lbl{font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+input[type=text],input[type=date],input[type=url],select,textarea{width:100%;border:2px solid var(--line);border-radius:12px;padding:11px 12px;background:#fff;min-height:50px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand2)}
+textarea{min-height:76px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;background:#EEF2F1;color:var(--ink);border:0}
+.chip.ok{background:var(--okbg);color:var(--ok)} .chip.warn{background:var(--warnbg);color:var(--warn)} .chip.bad{background:var(--badbg);color:var(--bad)} .chip.plan{background:var(--planbg);color:var(--plan)}
+button.chip{min-height:40px;padding:6px 14px;font-size:15px}
+button.chip.sel{background:var(--brand2);color:#fff}
+.btn{border:2px solid var(--brand2);color:var(--brand2);background:#fff;border-radius:12px;padding:10px 16px;font-weight:700;min-height:50px}
+.btn.solid{background:var(--brand2);color:#fff}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn.sm{min-height:40px;padding:6px 12px;font-size:15px}
+.btn.block{width:100%}
+.btn.wa{background:#25D366;border-color:#25D366;color:#fff}
+.grid{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+.big{border:0;border-radius:var(--r);background:var(--card);padding:14px 12px;text-align:left;box-shadow:0 1px 0 var(--line);display:flex;flex-direction:column;gap:3px;min-height:96px}
+.big b{font-size:17px;line-height:1.2} .big span{font-size:13px;color:var(--mute)}
+.big .chip{align-self:flex-start;margin-top:auto}
+.big.dark{background:var(--brand);color:#fff} .big.dark span{color:#CFE5E3}
+.banner{background:var(--warnbg);color:#5C4300;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:15px}
+.back{border:0;background:none;color:var(--brand2);font-weight:700;padding:6px 0;margin-bottom:6px}
+.sech{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:0;text-align:left}
+.sech b{flex:1;font-size:17px}
+.it{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.it .l{flex:1 1 160px;min-width:0;font-weight:600}
+.sc{display:flex;gap:5px}
+.sc button{min-width:50px;min-height:46px;border:2px solid var(--line);background:#fff;border-radius:10px;font-weight:700;color:var(--mute);padding:0 6px;font-size:14px}
+.sc button[aria-pressed=true][data-c="1"]{background:var(--ok);border-color:var(--ok);color:#fff}
+.sc button[aria-pressed=true][data-c="2"]{background:#C98A00;border-color:#C98A00;color:#fff}
+.sc button[aria-pressed=true][data-c="3"]{background:var(--bad);border-color:var(--bad);color:#fff}
+.sc button[aria-pressed=true][data-c="sd"]{background:var(--mute);border-color:var(--mute);color:#fff}
+.corrh{margin:14px 0 2px;font-weight:800;color:var(--brand2);display:flex;align-items:center;gap:8px}
+.pct{font-weight:800;font-size:16px;min-width:58px;text-align:center;border-radius:8px;padding:4px 6px;background:#EEF2F1}
+.pct.ok{background:var(--okbg);color:var(--ok)}.pct.warn{background:var(--warnbg);color:var(--warn)}.pct.bad{background:var(--badbg);color:var(--bad)}
+.savebar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:15;padding:10px 14px;background:linear-gradient(rgba(243,246,244,0),var(--bg) 30%)}
+.savebar .in{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.savebar .btn{min-height:58px;font-size:18px}
+.cnt{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px;margin:6px 0}
+.cnt button{border:2px solid var(--line);background:#fff;border-radius:10px;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px}
+.cnt button b{font-size:16px}.cnt button span{font-size:13px;color:var(--brand2);font-weight:800}
+.cnt button.has{border-color:var(--brand2);background:#EAF6F5}
+.tm{display:grid;grid-template-columns:1fr 92px 74px;gap:6px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}
+.tm input{min-height:44px;padding:6px 8px;text-align:center}
+.tm .l{font-weight:600;font-size:15px}
+.list .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);width:100%;border-left:0;border-right:0;border-top:0;background:none;text-align:left}
+.list .item:last-child{border-bottom:0}
+.item .grow{flex:1;min-width:0}.item .grow b,.item .grow span{display:block}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:#fff;border-radius:var(--r);padding:12px;box-shadow:0 1px 0 var(--line)}
+.kpi span{font-size:13px;color:var(--mute);display:block}.kpi b{font-size:24px;display:block;line-height:1.2}.kpi small{font-size:12px;color:var(--mute)}
+.kpi.ok b{color:var(--ok)}.kpi.warn b{color:var(--warn)}.kpi.bad b{color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scroll th:first-child,.scroll td:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:inset -1px 0 0 var(--line);white-space:normal;min-width:130px}
+.mat th,.mat td{text-align:center;padding:4px 3px;font-size:12px}
+.cell{display:inline-block;width:26px;height:24px;line-height:24px;border-radius:6px;font-weight:700;background:#EEF2F1;font-size:12px}
+.cell.c1{background:var(--okbg);color:var(--ok)}.cell.c2{background:var(--warnbg);color:var(--warn)}.cell.c3{background:var(--badbg);color:var(--bad)}
+.ok-t{color:var(--ok);font-weight:700}.warn-t{color:var(--warn);font-weight:700}.bad-t{color:var(--bad);font-weight:700}
+.subtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:4px}
+.subtabs button{border:2px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-weight:600;white-space:nowrap;font-size:15px}
+.subtabs button[aria-current=page]{background:var(--brand);border-color:var(--brand);color:#fff}
+.toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));background:var(--brand);color:#fff;padding:12px 18px;border-radius:12px;z-index:70;font-weight:600;max-width:90vw;text-align:center}
+details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0}
+.kblock{border:2px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+[hidden]{display:none!important}
+#pdf{display:none}
+@media print{
+  @page{size:A4;margin:12mm}
+  html,body{background:#fff!important}
+  body.imprimiendo > *:not(#pdf){display:none!important}
+  body.imprimiendo #pdf{display:block}
+}
+#pdf{font:10.5pt/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:#1B2E30;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#pdf .ph{background:#063537;color:#fff;padding:12px 16px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+#pdf .logo b{font-size:20pt;letter-spacing:.04em;line-height:1}#pdf .logo .v{color:#17BEBB}
+#pdf .ph small{display:block;color:#A8DCDA;font-size:8.5pt}
+#pdf .ph .r{text-align:right}#pdf .ph .r b{font-size:12pt}
+#pdf .barra{height:4px;background:#17BEBB;margin:5px 0 12px;border-radius:2px}
+#pdf h1{color:#063537;font-size:15pt;margin:0 0 4px}
+#pdf h2{color:#063537;font-size:11.5pt;border-bottom:2px solid #17BEBB;padding-bottom:2px;margin:14px 0 6px}
+#pdf table{width:100%;border-collapse:collapse;font-size:9.5pt;margin:4px 0 8px}
+#pdf th,#pdf td{text-align:left;text-transform:none;letter-spacing:0;white-space:normal;padding:4px 6px}
+#pdf th{background:#063537;color:#fff;font-weight:600;font-size:9pt}
+#pdf td{border-bottom:1px solid #D9E3E1;vertical-align:top}
+#pdf tr{break-inside:avoid}
+#pdf .kp{display:flex;gap:8px;margin:6px 0 10px;flex-wrap:wrap}
+#pdf .kp div{flex:1;min-width:90px;border:1px solid #D9E3E1;border-top:3px solid #17BEBB;border-radius:4px;padding:6px 8px}
+#pdf .kp span{display:block;color:#5E7273;font-size:8.5pt}#pdf .kp b{font-size:14pt;color:#063537}
+#pdf .c1{color:#1E7B45;font-weight:700}#pdf .c2{color:#9A6A00;font-weight:700}#pdf .c3{color:#B42318;font-weight:700}
+#pdf .foot{margin-top:16px;border-top:1px solid #D9E3E1;padding-top:5px;color:#5E7273;font-size:8pt;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<header>
+  <div class="t"><b id="h-title">Auditoría de Campo</b><small id="h-sub">APSAVET</small></div>
+  <button class="sync" id="btn-sync" type="button"><span class="dot" id="sync-dot"></span><span id="sync-txt">…</span></button>
+</header>
+<main id="app"></main>
+<div id="savebar"></div>
+<nav class="tabs" id="tabs">
+  <button data-tab="auditar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="M8 13l3 3 5-6"/></svg>Auditar</button>
+  <button data-tab="resumen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Resumen</button>
+  <button data-tab="historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial</button>
+  <button data-tab="ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/></svg>Campos</button>
+</nav>
+<div id="toast" class="toast" hidden></div>
+<div id="pdf"></div>
+<script>
+(() => {
+"use strict";
+
+/* ====================== configuración ====================== */
+// Mismo servidor y mismo método que la app de cría (Apps Script /exec). Se puede pasar en el link: ?api=...
+const API_DEFAULT = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
+const APP_VER = "au-v1";
+const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria";   // tipos propios: la app de cría no los muestra
+
+/* ---- corrales / grupos que se cargan por campo ---- */
+const TIPOS_CORRAL = [["ordene","Rodeo en ordeñe"],["seca","Secas"],["preparto","Preparto"],["fresca","Frescas / posparto"]];
+const CORR = [["cc","Condición corporal"],["fecas","Score de fecas"],["corral","Estado del corral"],["remanentes","Remanentes"],["bebida","Bebida"],["espacio","Espacio comedero / vaca"]];
+
+/* ---- auditorías (modelo tomado de las planillas de monitoreo y calidad de leche; las nuevas, propuestas por APSAVET) ---- */
+const AUDS = [
+  {id:"campo", n:"Campo · alimentación", d:"Silos, forrajes, MS", secs:[
+    {id:"res", n:"Reservas y forrajes", items:[["extraccion","Extracción de silos"],["silobolsa","Manejo silo bolsa"],["orden","Orden y prolijidad"],["forrajes","Calidad de forrajes"],["ms","Medición de MS"],["stock","Stock de reservas / planificación"]]}]},
+  {id:"patio", n:"Patio de alimentación", d:"Comederos, mixer, corrales", secs:[
+    {id:"pat", n:"Patio y mixer", items:[["comederos","Estado de comederos"],["lectura","Lectura de comedero"],["mezcla","Carga y mezcla del mixer"],["horarios","Horarios de entrega"],["arrime","Arrime de comida"],["piso","Estado del patio (piso, barro)"]]},
+    {id:"corr", n:"Rodeos en ordeñe", corrales:["ordene"]}]},
+  {id:"crianza", n:"Crianza", d:"Neonatales y guachera", secs:[
+    {id:"neo", n:"Cuidados neonatales", items:[["ombligo","Ombligo"],["calostro","Calostro (cantidad y tiempo)"],["neonatologia","Neonatología"],["refractometria","Refractometría"]]},
+    {id:"gua", n:"Guachera", items:[["ambiente","Ambiente de corrales / casitas"],["leche","Administración de leche"],["agua","Agua e iniciador"],["tratamientos","Tratamientos"],["calidadleche","Calidad de leche"],["protocolo","Cumplimiento de protocolo"]]}]},
+  {id:"preparto", n:"Secas y preparto", d:"Manejo y corrales", secs:[
+    {id:"man", n:"Manejo del preparto", items:[["dias","Días en preparto (≥ 21)"],["dieta","Dieta preparto / sales aniónicas"],["orina","pH de orina"],["densidad","Densidad / espacio"],["sombra","Sombra y confort"],["parto","Corral de parto (higiene y vigilancia)"]]},
+    {id:"corr", n:"Corrales de secas y preparto", corrales:["seca","preparto"]}]},
+  {id:"transicion", n:"Vacas en transición", d:"Frescas y salud posparto", secs:[
+    {id:"sal", n:"Salud posparto", items:[["hipocalcemia","Hipocalcemia"],["retencion","Retención de placenta"],["metritis","Metritis"],["cetosis","Cetosis"],["abomaso","Desplazamiento de abomaso"],["mortandad","Mortandad"]]},
+    {id:"mon", n:"Monitoreo de frescas", items:[["temperatura","Control de temperatura"],["recorrida","Recorrida y registro"],["consumo","Consumo / rumia"],["protocolo","Cumplimiento de protocolo"]]},
+    {id:"corr", n:"Corrales de frescas", corrales:["fresca"]}]},
+  {id:"leche", n:"Calidad de leche y ordeñe", d:"Puntos críticos, tiempos, ubre, sellado", leche:true, secs:[
+    {id:"pc", n:"Puntos críticos", items:[["tiempos","Tiempos de ordeñe"],["estimulacion","Estimulación"],["deteccion","Detección de mastitis"],["prediping","Prediping"],["secado","Score de secado"],["sellado","Sellado"],["ubre","Score de ubre"],["filtros","Filtros"]]}]},
+  {id:"maquina", n:"Máquina y sala", d:"Equipo, lavado, tanque", secs:[
+    {id:"maq", n:"Máquina y sala", items:[["pezoneras","Pezoneras (cambio en fecha)"],["vacio","Vacío y pulsación"],["lavado","Lavado (temperatura, productos)"],["tanque","Tanque (enfriado y temperatura)"],["mantenimiento","Mantenimiento con registro"],["higiene","Higiene de sala y fosa"]]}]},
+  {id:"confort", n:"Confort y bienestar", d:"Echaderos, sombra, patas", secs:[
+    {id:"con", n:"Confort y bienestar", items:[["echaderos","Echaderos / cama"],["sombra","Sombra"],["enfriamiento","Aspersión / ventilación"],["locomocion","Locomoción (rengueras)"],["patas","Higiene de patas"],["calles","Calles y caminos"],["arreo","Arreo y manejo tranquilo"]]}]},
+  {id:"agua", n:"Agua", d:"Bebederos y calidad", secs:[
+    {id:"agu", n:"Agua de bebida", items:[["bebederos","Bebederos (cantidad y espacio)"],["caudal","Caudal y reposición"],["limpieza","Limpieza"],["calidad","Calidad (análisis al día)"],["ubicacion","Ubicación"]]}]},
+  {id:"repro", n:"Reproducción y sanidad", d:"Celo, protocolos, registros", secs:[
+    {id:"rep", n:"Reproducción y sanidad", items:[["celo","Detección de celo"],["protocolos","Protocolos de sincronización"],["diagnostico","Diagnóstico de preñez"],["vacunacion","Plan sanitario al día"],["registros","Registros"],["descarte","Manejo de descartes"]]}]},
+  {id:"score", n:"Score corporal y fecas", d:"Conteo por categoría", score:true, secs:[]}
+];
+const AUD = Object.fromEntries(AUDS.map(a=>[a.id,a]));
+
+/* ---- calidad de leche: datos y metas ---- */
+const LECHE_NUMS = [["vo","Vacas en ordeñe",""],["atb","Vacas con antibiótico",""],["cel","CEL (miles/ml)","meta < 250"],["ufc","UFC (miles/ml)","meta < 25"]];
+const TMARCAS = [["entra1","1ª vaca entra"],["entraU","Última vaca entra"],["predip1","Predip 1ª"],["despunte1","Despunte 1ª"],["seca1","Secado 1ª"],["coloc1","Colocación 1ª"],["colocU","Colocación última"],["retira1","Retiro 1ª"],["retiraU","Retiro última"],["postd1","Post-dip 1ª"],["saleU","Salida última"]];
+// mismas cuentas que la planilla "TIEMPOS PM"
+const TCALC = [
+  ["entrada","Entrada", t=>dif(t.entraU,t.entra1), null],
+  ["pred","Contacto predip", t=>dif(t.seca1,t.predip1), v=>v>=30?1:v>=20?2:3, "≥ 30\""],
+  ["prep","Preparación → colocación", t=>dif(t.coloc1,t.despunte1), v=>v<=90?1:v<=120?2:3, "< 1'30\""],
+  ["conect","Todas conectadas", t=>dif(t.colocU,t.coloc1), v=>v<=240?1:v<=300?2:3, "< 4'"],
+  ["ordene","Ordeñe", t=>dif(t.retira1,t.coloc1), v=>v>=300&&v<=420?1:v>=240&&v<=480?2:3, "5 a 7'"],
+  ["sellado","Sellado", t=>dif(t.postd1,t.retira1), null],
+  ["mangada","Mangada total", t=>dif(t.saleU,t.entra1), null]];
+const CONTEOS = [
+  {id:"higiene", n:"Higiene de ubre", vals:[["1","Score 1"],["2","Score 2"],["3","Score 3"],["4","Score 4"]], malos:["3","4"], meta:"Sucias (3 y 4) < 20 %"},
+  {id:"sellado", n:"Sellado de pezones", vals:[["ok","Ok"],["reg","Regular"],["mal","Mal"]], buenos:["ok"], meta:"Ok > 90 %"}];
+
+/* ---- score corporal y fecas (planilla "Score corporal fecas") ---- */
+const SC_CATS = [["seca","Secas",[3.25,3.75]],["ppvc","Preparto vacas",[3.25,3.75]],["ppvq","Preparto vaquillonas",[3.25,3.75]],["frvc","Frescas vacas",[2.75,3.5]],["frvq","Frescas vaquillonas",[2.75,3.5]],["alvc","Alta producción vacas",[2.5,3.25]],["alvq","Alta producción vaquillonas",[2.5,3.25]],["baja","Baja producción",[3,3.5]]];
+const SC_DIMS = [["cc","Condición corporal",["2","2.5","2.75","3","3.25","3.5","3.75","4","4.5"]],["fe","Score de fecas",["1","2","3","4","5"]],["re","Remanente",["1","2","3","4"]]];
+
+const VALS = [["1","Bien"],["2","Reg."],["3","Mal"],["sd","S/D"]];
+const VTXT = {1:"Bien",2:"Regular",3:"Mal",sd:"Sin dato"};
+
+/* ====================== utilidades ====================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad = n => String(n).padStart(2,"0");
+const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const fmtD = s => { if(!s) return ""; const [y,m,d]=s.slice(0,10).split("-"); return `${d}/${m}/${y.slice(2)}`; };
+const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v).replace(",",".")); return isNaN(n)?null:n; };
+const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
+const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
+const f2 = v => v==null||isNaN(v) ? "—" : (Math.round(v*100)/100).toLocaleString("es-AR");
+const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
+const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
+const dif = (a,b) => (a==null||b==null) ? null : a-b;
+const mmss = s => { if(s==null||isNaN(s)) return ""; const neg=s<0; s=Math.abs(Math.round(s)); return (neg?"-":"")+Math.floor(s/60)+":"+pad(s%60); };
+const parseT = v => { v=String(v||"").trim(); if(!v) return null; const p=v.split(/[:.,']/).map(x=>parseInt(x,10)); if(p.some(isNaN)) return null; return p.length===1?p[0]:p.length===2?p[0]*60+p[1]:p[0]*3600+p[1]*60+p[2]; };
+function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
+function vibrar(){ try{ navigator.vibrate && navigator.vibrate(30); }catch(_){} }
+const pctCls = p => p==null?"":p>=85?"ok":p>=70?"warn":"bad";
+const pctTxt = p => p==null?"—":Math.round(p)+"%";
+function armar(btn,msg){ if(btn.dataset.armado){ return true; } btn.dataset.armado="1"; const t=btn.textContent; btn.textContent=msg; setTimeout(()=>{ if(btn.isConnected){ delete btn.dataset.armado; btn.textContent=t; } },3500); return false; }
+
+/* ====================== almacenamiento local (IndexedDB) ====================== */
+const store = {
+  db:null,
+  async open(){ try{ this.db=await new Promise((res,rej)=>{ const r=indexedDB.open("auditoria-campo",1); r.onupgradeneeded=()=>r.result.createObjectStore("kv"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }catch(_){ this.db=null; } },
+  async get(k){ if(!this.db){ try{ return JSON.parse(localStorage.getItem("au-"+k)); }catch(_){ return null; } }
+    return new Promise(res=>{ const r=this.db.transaction("kv").objectStore("kv").get(k); r.onsuccess=()=>res(r.result??null); r.onerror=()=>res(null); }); },
+  set(k,v){ if(!this.db){ try{ localStorage.setItem("au-"+k,JSON.stringify(v)); }catch(_){} return; }
+    try{ this.db.transaction("kv","readwrite").objectStore("kv").put(v,k); }catch(_){} }
+};
+
+const S = { tab:"auditar", R:{}, outbox:{}, drafts:{}, lastSync:0, set:{api:"",codigo:"",codigoSync:"",estab:"",rol:"",auditor:""},
+  campo:"", fecha:"", form:null, open:{}, detalle:null, resTipo:"", histTipo:"", syncState:"", syncErr:"" };
+let saveT;
+function persist(){ clearTimeout(saveT); saveT=setTimeout(()=>{ store.set("R",S.R); store.set("outbox",S.outbox); store.set("set",S.set); store.set("lastSync",S.lastSync); store.set("drafts",S.drafts); store.set("ui",{campo:S.campo}); },150); }
+function put(rec){
+  rec.actualizadoLocal=Date.now(); if(!rec.creado) rec.creado=new Date().toISOString();
+  rec.estab = rec.estab || S.set.estab || "apsavet";
+  S.R[rec.id]=rec; S.outbox[rec.id]=true; persist(); syncSoon();
+}
+
+/* ====================== datos ====================== */
+const campos = () => Object.values(S.R).filter(r=>r.tipo===T_CAMPO && !r.borrado).sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
+const campoDe = id => S.R[id] && S.R[id].tipo===T_CAMPO ? S.R[id] : null;
+const auditorias = (campoId, aud) => Object.values(S.R).filter(r=>r.tipo===T_AUD && !r.borrado && (!campoId||r.campoId===campoId) && (!aud||r.aud===aud))
+  .sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"") || (b.creado||"").localeCompare(a.creado||""));
+const corralesDe = (c, tipos) => ((c&&c.corrales)||[]).filter(x=>!x.borrado && (!tipos||tipos.includes(x.tipo)));
+
+/* secciones de una auditoría con sus ítems (los de corrales se arman con los corrales del campo) */
+function secciones(audId, corrales){
+  const A=AUD[audId]; const out=[];
+  A.secs.forEach(s=>{
+    if(s.corrales){
+      const cs=(corrales||[]).filter(x=>!x.borrado && s.corrales.includes(x.tipo));
+      out.push({id:s.id, n:s.n, corrales:s.corrales, grupos:cs.map(c=>({id:c.id, n:c.nombre, items:CORR.map(([k,l])=>["c."+c.id+"."+k,l])}))});
+    } else out.push({id:s.id, n:s.n, items:s.items.map(([k,l])=>[s.id+"."+k,l])});
+  });
+  return out;
+}
+const itemsDe = sec => sec.grupos ? sec.grupos.flatMap(g=>g.items) : sec.items;
+function puntaje(items, keys){
+  let n=0,t=0,r=0,m=0;
+  (keys||Object.keys(items||{})).forEach(k=>{ const v=String((items||{})[k]??""); if(v==="1"){n++;t+=1;} else if(v==="2"){n++;t+=.5;r++;} else if(v==="3"){n++;m++;} });
+  return {n, r, m, pct:n?t/n*100:null};
+}
+function puntajeAud(a){
+  const secs=secciones(a.aud,a.corrales);
+  const keys=secs.flatMap(s=>itemsDe(s).map(x=>x[0]));
+  return puntaje(a.items, keys);
+}
+function etiquetas(a){ const m={}; secciones(a.aud,a.corrales).forEach(s=>{ if(s.grupos) s.grupos.forEach(g=>g.items.forEach(([k,l])=>m[k]=g.n+" · "+l)); else s.items.forEach(([k,l])=>m[k]=l); }); return m; }
+function hallazgos(a){ const L=etiquetas(a); return Object.entries(a.items||{}).filter(([k,v])=>L[k]&&(String(v)==="2"||String(v)==="3")).map(([k,v])=>({k, l:L[k], v:String(v)})).sort((x,y)=>y.v.localeCompare(x.v)); }
+
+/* indicadores de calidad de leche */
+function lecheInd(a){
+  const n=a.nums||{}, vo=num(n.vo), atb=num(n.atb), cel=num(n.cel), ufc=num(n.ufc), out=[];
+  if(vo&&atb!=null){ const p=atb/vo*100; out.push(["% vacas con ATB", f1(p)+" %", p<5?1:p<7?2:3, "< 5 %"]); }
+  if(cel!=null) out.push(["CEL", f0(cel), cel<250?1:cel<400?2:3, "< 250"]);
+  if(ufc!=null) out.push(["UFC", f0(ufc), ufc<25?1:ufc<50?2:3, "< 25"]);
+  return out;
+}
+function tiemposDe(m){ const t=m.t||{}; return TCALC.map(([k,l,fn,ev,meta])=>{ const v=fn(t); return {k,l,v,c:(v!=null&&ev)?ev(v):null,meta}; }); }
+function conteoRes(cdef, cnt){ const tot=Object.values(cnt||{}).reduce((a,b)=>a+(b||0),0); if(!tot) return null;
+  const p=v=>(cnt[v]||0)/tot*100; let c=null, txt="";
+  if(cdef.malos){ const x=cdef.malos.reduce((a,v)=>a+p(v),0); c=x<20?1:x<30?2:3; txt=`Sucias ${f0(x)} %`; }
+  if(cdef.buenos){ const x=cdef.buenos.reduce((a,v)=>a+p(v),0); c=x>90?1:x>80?2:3; txt=`Ok ${f0(x)} %`; }
+  return {tot, p, c, txt}; }
+function scoreCat(x, rango){
+  const o={}; SC_DIMS.forEach(([d,,vals])=>{ const c=(x&&x[d])||{}; let n=0,s=0; vals.forEach(v=>{ n+=c[v]||0; s+=(c[v]||0)*parseFloat(v); }); o[d]={n, media:n?s/n:null}; });
+  const cc=(x&&x.cc)||{}; let enr=0; SC_DIMS[0][2].forEach(v=>{ const f=parseFloat(v); if(f>=rango[0]&&f<=rango[1]) enr+=cc[v]||0; });
+  o.enRango = o.cc.n ? enr/o.cc.n*100 : null;
+  const fe=(x&&x.fe)||{}; o.fe3 = o.fe.n ? (fe["3"]||0)/o.fe.n*100 : null;
+  return o;
+}
+
+/* ====================== sincronización (mismo protocolo que la app de cría) ====================== */
+let syncT;
+function syncSoon(){ clearTimeout(syncT); syncT=setTimeout(sync,2500); renderSync(); }
+async function sync(){
+  if(!S.set.api){ S.syncState="local"; renderSync(); return; }
+  if(!S.set.codigo){ S.syncState="sincod"; renderSync(); return; }
+  if(!navigator.onLine){ S.syncState="offline"; renderSync(); return; }
+  if(S.syncState==="busy") return;
+  S.syncState="busy"; renderSync();
+  try{
+    const desde = S.set.codigoSync===S.set.codigo ? Math.max(0,S.lastSync-120000) : 0;
+    const r=await fetch(S.set.api+(S.set.api.includes("?")?"&":"?")+"codigo="+encodeURIComponent(S.set.codigo)+"&desde="+desde);
+    const j=await r.json();
+    if(!j.ok) throw new Error(j.error||"error");
+    if(j.rol) S.set.rol=j.rol;
+    if(j.estab) S.set.estab=j.estab;
+    (j.registros||[]).forEach(rec=>{ if(rec.tipo!==T_CAMPO && rec.tipo!==T_AUD) return; if(!S.outbox[rec.id]) S.R[rec.id]=rec; });
+    S.lastSync=j.ahora; S.set.codigoSync=S.set.codigo;
+    const ids=Object.keys(S.outbox);
+    for(let i=0;i<ids.length;i+=100){
+      const chunk=ids.slice(i,i+100).filter(id=>S.R[id]);
+      const vers={}; chunk.forEach(id=>vers[id]=S.R[id].actualizadoLocal);
+      const rp=await fetch(S.set.api,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({codigo:S.set.codigo,ops:chunk.map(id=>S.R[id])})});
+      const jp=await rp.json(); if(!jp.ok) throw new Error(jp.error||"error");
+      chunk.forEach(id=>{ if(S.R[id] && S.R[id].actualizadoLocal===vers[id]) delete S.outbox[id]; });
+    }
+    S.syncState="ok"; S.syncErr="";
+    persist(); if(!S.form) render();
+  }catch(e){ S.syncState="err"; S.syncErr=String(e.message||e); if(S.syncErr.includes("CODIGO")) S.syncErr="El código de acceso no es válido"; }
+  renderSync();
+}
+function renderSync(){
+  const n=Object.keys(S.outbox).length, d=$("#sync-dot"), t=$("#sync-txt");
+  d.className="dot"+(S.syncState==="err"?" err":(n||["offline","local","sincod"].includes(S.syncState))?" off":"");
+  t.textContent = S.syncState==="busy" ? "Subiendo…" : !S.set.api ? (n?`${n} en el celular`:"Sin servidor") : S.syncState==="sincod" ? (n?`${n} en el celular`:"Sin código") : n ? `${n} sin subir` : S.syncState==="err" ? "Error" : "Al día";
+}
+window.addEventListener("online",()=>sync());
+window.addEventListener("offline",()=>{ S.syncState="offline"; renderSync(); });
+setInterval(()=>{ if(document.visibilityState==="visible") sync(); },60000);
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") sync(); });
+
+/* ====================== widgets ====================== */
+const fld = (label,html,hint="") => `<div class="field"><label>${label}</label>${html}${hint?`<span class="small muted">${hint}</span>`:""}</div>`;
+function scBtns(key,val){ val=val==null?"":String(val); return `<div class="sc">`+VALS.map(([v,l])=>`<button type="button" data-v="${esc(key)}|${v}" data-c="${v}" aria-pressed="${val===v}">${l}</button>`).join("")+`</div>`; }
+const pctBadge = p => `<span class="pct ${pctCls(p)}">${pctTxt(p)}</span>`;
+const cellV = v => { v=v==null?"":String(v); return v==="1"||v==="2"||v==="3" ? `<span class="cell c${v}">${v==="1"?"B":v==="2"?"R":"M"}</span>` : v==="sd" ? `<span class="cell">sd</span>` : `<span class="cell" style="background:none">·</span>`; };
+const cTone = c => c===1?"ok":c===2?"warn":c===3?"bad":"";
+function lineChart(pts){ // pts: [{x:label,y:0..100}]
+  if(pts.length<2) return "";
+  const W=320,H=130,pl=30,pb=20,pt=8, w=W-pl-8, h=H-pb-pt;
+  const X=i=>pl+(pts.length===1?w/2:i*w/(pts.length-1)), Y=v=>pt+h-(v/100)*h;
+  let g=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Evolución del puntaje">`;
+  [0,50,70,85,100].forEach(v=>{ g+=`<line x1="${pl}" x2="${W-8}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===85?"#BFE3CB":v===70?"#F4DFA8":"#E6ECEB"}" stroke-width="1"/><text x="${pl-4}" y="${Y(v)+4}" font-size="9" text-anchor="end" fill="#5E7273">${v}</text>`; });
+  g+=`<polyline fill="none" stroke="#0A6E6C" stroke-width="2.5" points="${pts.map((p,i)=>X(i)+","+Y(p.y)).join(" ")}"/>`;
+  pts.forEach((p,i)=>{ const c=p.y>=85?"#1E7B45":p.y>=70?"#C98A00":"#B42318"; g+=`<circle cx="${X(i)}" cy="${Y(p.y)}" r="4" fill="${c}"/>`; if(pts.length<=8||i%Math.ceil(pts.length/8)===0||i===pts.length-1) g+=`<text x="${X(i)}" y="${H-5}" font-size="9" text-anchor="middle" fill="#5E7273">${esc(p.x)}</text>`; });
+  return g+`</svg>`;
+}
+
+/* ====================== pantallas ====================== */
+function render(){
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===S.tab?"page":"false"));
+  const c=campoDe(S.campo);
+  $("#h-sub").textContent = "APSAVET" + (c?" · "+c.nombre:"");
+  const m=$("#app"); $("#savebar").innerHTML="";
+  if(S.tab==="auditar") m.innerHTML = S.form ? vForm() : vInicio();
+  else if(S.tab==="resumen") m.innerHTML = vResumen();
+  else if(S.tab==="historial") m.innerHTML = S.detalle ? vDetalle() : vHistorial();
+  else m.innerHTML = vAjustes();
+  if(S.tab==="auditar" && S.form) savebar();
+  renderSync();
+}
+function selCampo(){
+  const cs=campos();
+  if(!cs.length) return `<div class="card"><b>Todavía no hay campos.</b><p class="small muted" style="margin:6px 0 10px">Cargá el primero acá. Después le agregás los corrales y rodeos en la pestaña Campos.</p>
+    <div style="display:flex;gap:8px"><input type="text" id="nuevo-campo" placeholder="Nombre del campo"><button class="btn solid" data-newcampo="1">Agregar</button></div></div>`;
+  return `<div class="card"><div class="lbl" style="margin-bottom:6px">Campo</div><div class="chips">${cs.map(x=>`<button class="chip ${x.id===S.campo?"sel":""}" data-campo="${esc(x.id)}">${esc(x.nombre)}</button>`).join("")}</div>
+    <details style="margin-top:6px"><summary>Agregar otro campo</summary><div style="display:flex;gap:8px;margin-top:6px"><input type="text" id="nuevo-campo" placeholder="Nombre del campo"><button class="btn solid" data-newcampo="1">Agregar</button></div></details></div>`;
+}
+function vInicio(){
+  let h=`<h1>Nueva auditoría</h1>`;
+  if(!S.set.codigo && S.set.api) h+=`<div class="banner"><b>Falta el código.</b> La app funciona igual y guarda en el celular; sube todo cuando cargues el código en Campos → Servidor.</div>`;
+  const pend=Object.entries(S.drafts).filter(([,f])=>f&&campoDe(f.campoId));
+  if(pend.length) h+=`<div class="card"><div class="lbl">Sin terminar</div><div class="list">${pend.map(([k,f])=>`<button class="item" data-resume="${esc(k)}"><span class="grow"><b>${esc(AUD[f.aud].n)}</b><span class="small muted">${esc(campoDe(f.campoId).nombre)} · ${fmtD(f.fecha)}${f.id?" · editando":""}</span></span>${pctBadge(puntaje(f.items,secciones(f.aud,f.corrales).flatMap(s=>itemsDe(s).map(x=>x[0]))).pct)}</button>`).join("")}</div></div>`;
+  h+=selCampo();
+  const c=campoDe(S.campo);
+  if(!c) return h;
+  h+=`<div class="card"><div class="row2">${fld("Fecha",`<input type="date" id="in-fecha" value="${esc(S.fecha||todayStr())}">`)}${fld("Realizó",`<input type="text" id="in-realizo" value="${esc(S.set.auditor||"")}" placeholder="Nombre">`)}</div>
+    <p class="small muted" style="margin:-6px 0 0">Elegí qué auditoría vas a hacer en ${esc(c.nombre)}.</p></div><div class="grid">`;
+  AUDS.forEach(A=>{ const u=auditorias(c.id,A.id)[0]; const p=u?(A.score?null:puntajeAud(u).pct):null;
+    h+=`<button class="big" data-aud="${A.id}"><b>${esc(A.n)}</b><span>${esc(A.d)}</span>${u?`<span class="chip ${pctCls(p)}">${fmtD(u.fecha)}${p!=null?" · "+pctTxt(p):""}</span>`:`<span class="chip">Sin hacer</span>`}</button>`; });
+  return h+`</div>`;
+}
+function nuevoForm(audId, campo){
+  return {aud:audId, campoId:campo.id, campo:campo.nombre, fecha:($("#in-fecha")&&$("#in-fecha").value)||todayStr(), realizo:(($("#in-realizo")&&$("#in-realizo").value)||S.set.auditor||"").trim(),
+    corrales:JSON.parse(JSON.stringify(corralesDe(campo))), items:{}, notas:{}, obs:"", nums:{}, mangadas:AUD[audId].leche?[{id:uid(),t:{}}]:[], conteos:{}, cats:{}};
+}
+const draftKey = f => f.id ? "ed|"+f.id : f.campoId+"|"+f.aud;
+let draftT;
+function guardarDraft(){ clearTimeout(draftT); draftT=setTimeout(()=>{ if(S.form){ S.drafts[draftKey(S.form)]=S.form; persist(); } },300); }
+
+function vForm(){
+  const f=S.form, A=AUD[f.aud], c=campoDe(f.campoId);
+  let h=`<button class="back" data-back="1">‹ Volver (queda guardada sin terminar)</button><h1 style="margin-bottom:2px">${esc(A.n)}</h1>
+    <p class="muted" style="margin:0 0 12px">${esc(f.campo)}${f.id?" · editando":""}</p>
+    <div class="card"><div class="row2">${fld("Fecha",`<input type="date" data-f="fecha" value="${esc(f.fecha)}">`)}${fld("Realizó",`<input type="text" data-f="realizo" value="${esc(f.realizo)}" placeholder="Nombre">`)}</div></div>`;
+  if(A.leche) h+=vLecheDatos(f);
+  secciones(f.aud,f.corrales).forEach(s=>{
+    const keys=itemsDe(s).map(x=>x[0]), p=puntaje(f.items,keys), open=S.open[s.id]!==false;
+    h+=`<div class="card"><button class="sech" data-sec="${s.id}"><b>${esc(s.n)}</b>${pctBadge(p.pct)}<span class="muted">${open?"▴":"▾"}</span></button>`;
+    if(open){
+      if(s.grupos){
+        if(!s.grupos.length) h+=`<p class="small muted">Este campo no tiene corrales de ${s.corrales.map(t=>TIPOS_CORRAL.find(x=>x[0]===t)[1].toLowerCase()).join(" / ")} cargados. Agregalos acá:</p>`;
+        s.grupos.forEach(g=>{ h+=`<div class="corrh">${esc(g.n)} ${pctBadge(puntaje(f.items,g.items.map(x=>x[0])).pct)}<button class="btn sm" style="margin-left:auto" data-allok="${esc(g.items.map(x=>x[0]).join(","))}">Todo bien</button></div>`;
+          g.items.forEach(([k,l])=>{ h+=`<div class="it"><span class="l">${esc(l)}</span>${scBtns(k,f.items[k])}</div>`; }); });
+        h+=`<div style="display:flex;gap:6px;margin-top:10px"><input type="text" id="add-corr-${s.id}" placeholder="Agregar corral o rodeo"><select id="add-corr-t-${s.id}" style="max-width:150px">${TIPOS_CORRAL.filter(t=>s.corrales.includes(t[0])).map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select><button class="btn sm" data-addcorrform="${s.id}">+</button></div>`;
+      } else {
+        h+=`<div style="display:flex;justify-content:flex-end;margin:-4px 0 2px"><button class="btn sm" data-allok="${esc(keys.join(","))}">Todo bien</button></div>`;
+        s.items.forEach(([k,l])=>{ h+=`<div class="it"><span class="l">${esc(l)}</span>${scBtns(k,f.items[k])}</div>`; });
+      }
+      h+=`<div class="field" style="margin:10px 0 0"><textarea data-f="notas.${s.id}" placeholder="Observaciones de ${esc(s.n.toLowerCase())}">${esc(f.notas[s.id]||"")}</textarea></div>`;
+    }
+    h+=`</div>`;
+  });
+  if(A.leche) h+=vTiempos(f)+vConteos(f);
+  if(A.score) h+=vScore(f);
+  h+=`<div class="card">${fld("Observaciones generales y acuerdos",`<textarea data-f="obs" placeholder="Qué se vio, qué se acordó corregir">${esc(f.obs)}</textarea>`)}</div>`;
+  return h;
+}
+function vLecheDatos(f){
+  const ind=lecheInd(f);
+  return `<div class="card"><div class="lbl" style="margin-bottom:8px">Datos del día</div><div class="row2">${LECHE_NUMS.map(([k,l,hint])=>fld(l,`<input type="text" inputmode="decimal" data-f="nums.${k}" value="${esc(f.nums[k]??"")}">`,hint)).join("")}</div>
+    <div class="chips" id="leche-ind">${ind.map(([l,v,c,m])=>`<span class="chip ${cTone(c)}">${l}: ${v} (${m})</span>`).join("")}</div></div>`;
+}
+function vTiempos(f){
+  let h=`<div class="card"><div class="sech"><b>Tiempos de ordeñe</b></div><p class="small muted" style="margin:4px 0 6px">Tocá <b>Ahora</b> en cada momento: el reloj arranca con la primera marca de la mangada. También podés escribir minutos:segundos.</p>`;
+  f.mangadas.forEach((m,i)=>{
+    h+=`<div class="corrh">Mangada ${i+1}${f.mangadas.length>1?`<button class="btn sm danger" style="margin-left:auto" data-rmm="${m.id}">Quitar</button>`:""}</div>`;
+    TMARCAS.forEach(([k,l])=>{ h+=`<div class="tm"><span class="l">${l}</span><input type="text" inputmode="numeric" data-t="${m.id}|${k}" value="${esc(mmss(m.t[k]))}" placeholder="m:ss"><button class="btn sm" data-now="${m.id}|${k}">Ahora</button></div>`; });
+    const tc=tiemposDe(m).filter(x=>x.v!=null);
+    if(tc.length) h+=`<table style="margin-top:8px"><tr><th>Indicador</th><th>Tiempo</th><th>Meta</th></tr>${tc.map(x=>`<tr><td>${x.l}</td><td class="${cTone(x.c)}-t">${mmss(x.v)}</td><td class="muted">${x.meta||""}</td></tr>`).join("")}</table>`;
+  });
+  return h+`<button class="btn block" style="margin-top:10px" data-addm="1">+ Agregar mangada</button></div>`;
+}
+function vConteos(f){
+  let h="";
+  CONTEOS.forEach(cd=>{
+    h+=`<div class="card"><div class="sech"><b>${cd.n}</b></div><p class="small muted" style="margin:4px 0">Cada toque suma una vaca (o pezón). Meta: ${cd.meta}.</p>`;
+    f.mangadas.forEach((m,i)=>{ const cnt=(f.conteos[cd.id]||{})[m.id]||{}, r=conteoRes(cd,cnt);
+      h+=`<div class="corrh">Mangada ${i+1}${r?`<span class="chip ${cTone(r.c)}">${r.txt} · n ${r.tot}</span>`:""}<button class="btn sm" style="margin-left:auto" data-undo="${cd.id}|${m.id}">Deshacer</button></div>
+        <div class="cnt">${cd.vals.map(([v,l])=>`<button type="button" class="${cnt[v]?"has":""}" data-cnt="${cd.id}|${m.id}|${v}"><b>${l}</b><span>${cnt[v]||0}${r?` · ${f0(r.p(v))}%`:""}</span></button>`).join("")}</div>`; });
+    h+=`</div>`;
+  });
+  return h;
+}
+function vScore(f){
+  let h=`<p class="small muted">Contá las vacas de cada categoría tocando el valor. Rango de CC de referencia entre paréntesis.</p>`;
+  SC_CATS.forEach(([id,n,rg])=>{
+    const x=f.cats[id]||{}, r=scoreCat(x,rg), open=!!S.open["cat-"+id];
+    h+=`<div class="card"><button class="sech" data-sec="cat-${id}"><b>${n}</b>${r.cc.n?`<span class="chip ${r.enRango>=70?"ok":r.enRango>=50?"warn":"bad"}">CC ${f2(r.cc.media)} · ${f0(r.enRango)}% en rango</span>`:`<span class="chip">sin datos</span>`}<span class="muted">${open?"▴":"▾"}</span></button>`;
+    if(open){
+      h+=`<div class="row2" style="margin-top:10px">${[["corral","Corral"],["cant","Cant. vacas / vaq."],["bebedero","Bebedero"],["comedero","Comedero"]].map(([k,l])=>fld(l,`<input type="text" data-f="cats.${id}.${k}" value="${esc(x[k]??"")}">`)).join("")}</div>`;
+      SC_DIMS.forEach(([d,dl,vals])=>{ const c=x[d]||{}; h+=`<div class="corrh">${dl}${r[d].n?`<span class="chip">media ${f2(r[d].media)} · n ${r[d].n}</span>`:""}</div><div class="cnt">${vals.map(v=>`<button type="button" class="${c[v]?"has":""}" data-cc="${id}|${d}|${v}"><b>${v}</b><span>${c[v]||0}</span></button>`).join("")}</div>`; });
+      h+=`<p class="small muted" style="margin:4px 0">CC de referencia ${rg[0]} a ${rg[1]}.</p><button class="btn sm" data-ccundo="${id}">Deshacer último</button>`;
+    }
+    h+=`</div>`;
+  });
+  return h;
+}
+function savebar(){
+  const f=S.form, A=AUD[f.aud];
+  const p=A.score?null:puntaje(f.items,secciones(f.aud,f.corrales).flatMap(s=>itemsDe(s).map(x=>x[0])));
+  $("#savebar").innerHTML=`<div class="savebar"><div class="in">${p?`<div style="flex:0 0 auto;display:flex;flex-direction:column;line-height:1.1;max-width:100px">${pctBadge(p.pct)}<span class="muted" style="font-size:12px;margin-top:3px">${p.n} ítems · ${p.m} mal</span></div>`:""}
+    <button class="btn" data-discard="1" style="flex:0 0 auto;padding:0 12px;font-size:16px">Vaciar</button><button class="btn solid" data-save="1" style="flex:1">Guardar</button></div></div>`;
+}
+function guardarForm(){
+  const f=S.form; if(!f.fecha){ toast("Falta la fecha"); return; }
+  const A=AUD[f.aud];
+  const keys=secciones(f.aud,f.corrales).flatMap(s=>itemsDe(s).map(x=>x[0]));
+  const p=puntaje(f.items,keys);
+  const tieneScore = A.score && Object.values(f.cats).some(x=>SC_DIMS.some(([d])=>Object.values(x[d]||{}).some(v=>v>0)));
+  const tieneLeche = A.leche && (Object.values(f.nums).some(v=>v!==""&&v!=null) || f.mangadas.some(m=>Object.keys(m.t).length) || Object.keys(f.conteos).length);
+  if(!p.n && !Object.values(f.items).length && !tieneScore && !tieneLeche){ toast("Cargá al menos un dato antes de guardar"); return; }
+  const rec={clase:"config", tipo:T_AUD, id:f.id||"aud-"+uid(), aud:f.aud, campoId:f.campoId, campo:f.campo, fecha:f.fecha, realizo:(f.realizo||"").trim(),
+    corrales:f.corrales, items:{...f.items}, notas:Object.fromEntries(Object.entries(f.notas).filter(([,v])=>String(v).trim())), obs:(f.obs||"").trim(),
+    pct:p.pct, malos:p.m, regulares:p.r, detalle:`${A.n} · ${f.campo} · ${fmtD(f.fecha)}${p.pct!=null?" · "+pctTxt(p.pct):""}`};
+  if(A.leche){ rec.nums={...f.nums}; rec.mangadas=f.mangadas.map(m=>({id:m.id,t:{...m.t}})); rec.conteos=JSON.parse(JSON.stringify(f.conteos)); }
+  if(A.score){ rec.cats=JSON.parse(JSON.stringify(f.cats)); Object.values(rec.cats).forEach(x=>delete x.hist); }
+  if(f.id && S.R[f.id]) rec.creado=S.R[f.id].creado;
+  if(rec.realizo){ S.set.auditor=rec.realizo; }
+  put(rec); vibrar();
+  delete S.drafts[draftKey(f)]; S.form=null; persist();
+  S.tab="historial"; S.detalle=rec.id; render(); window.scrollTo(0,0);
+  toast(S.set.api&&S.set.codigo?"Auditoría guardada. Se sube al servidor.":"Auditoría guardada en este celular.");
+}
+
+/* ----- detalle ----- */
+function vDetalle(){
+  const a=S.R[S.detalle]; if(!a||a.borrado){ S.detalle=null; return vHistorial(); }
+  const A=AUD[a.aud], p=puntajeAud(a), hall=hallazgos(a);
+  const prev=auditorias(a.campoId,a.aud).filter(x=>x.id!==a.id && (x.fecha||"")<=(a.fecha||"")).find(x=>x.id!==a.id);
+  const pp=prev?puntajeAud(prev).pct:null;
+  let h=`<button class="back" data-back="1">‹ Historial</button><h1 style="margin-bottom:2px">${esc(A.n)}</h1><p class="muted" style="margin:0 0 12px">${esc(a.campo)} · ${fmtD(a.fecha)}${a.realizo?" · "+esc(a.realizo):""}${S.outbox[a.id]?" · sin subir":""}</p>`;
+  if(!A.score) h+=`<div class="kpis"><div class="kpi ${pctCls(p.pct)}"><span>Puntaje</span><b>${pctTxt(p.pct)}</b><small>${p.n} ítems calificados</small></div><div class="kpi ${p.m?"bad":"ok"}"><span>Mal / regular</span><b>${p.m} / ${p.r}</b><small>ítems a corregir</small></div>${pp!=null&&p.pct!=null?`<div class="kpi ${p.pct>=pp?"ok":"bad"}"><span>Vs. anterior</span><b>${p.pct>=pp?"+":""}${f0(p.pct-pp)}</b><small>${fmtD(prev.fecha)}: ${pctTxt(pp)}</small></div>`:""}</div>`;
+  if(hall.length) h+=`<div class="card"><div class="lbl">A corregir</div>${hall.map(x=>`<div class="it"><span class="l">${esc(x.l)}</span>${cellV(x.v)}</div>`).join("")}</div>`;
+  if(A.leche) h+=detLeche(a);
+  secciones(a.aud,a.corrales).forEach(s=>{
+    const keys=itemsDe(s).map(x=>x[0]); if(!keys.some(k=>a.items[k]!=null) && !(a.notas||{})[s.id]) return;
+    h+=`<div class="card"><div class="sech"><b>${esc(s.n)}</b>${pctBadge(puntaje(a.items,keys).pct)}</div>`;
+    if(s.grupos) s.grupos.forEach(g=>{ if(!g.items.some(([k])=>a.items[k]!=null)) return; h+=`<div class="corrh">${esc(g.n)}</div><div class="chips">${g.items.map(([k,l])=>`<span class="chip ${({1:"ok",2:"warn",3:"bad"})[a.items[k]]||""}">${esc(l)}: ${VTXT[a.items[k]]||"—"}</span>`).join("")}</div>`; });
+    else h+=`<div class="chips" style="margin-top:8px">${s.items.map(([k,l])=>`<span class="chip ${({1:"ok",2:"warn",3:"bad"})[a.items[k]]||""}">${esc(l)}: ${VTXT[a.items[k]]||"—"}</span>`).join("")}</div>`;
+    if((a.notas||{})[s.id]) h+=`<p class="small" style="margin:8px 0 0">${esc(a.notas[s.id])}</p>`;
+    h+=`</div>`;
+  });
+  if(A.score) h+=detScore(a);
+  if(a.obs) h+=`<div class="card"><div class="lbl">Observaciones y acuerdos</div><p style="margin:6px 0 0;white-space:pre-wrap">${esc(a.obs)}</p></div>`;
+  h+=`<div class="grid"><button class="btn wa" data-wa="${a.id}">WhatsApp</button><button class="btn" data-pdf="${a.id}">PDF</button><button class="btn" data-edit="${a.id}">Editar</button><button class="btn danger" data-del="${a.id}">Borrar</button></div>`;
+  return h;
+}
+function detLeche(a){
+  let h=""; const ind=lecheInd(a);
+  if(ind.length) h+=`<div class="card"><div class="lbl">Indicadores</div><table><tr><th>Indicador</th><th>Valor</th><th>Meta</th></tr>${ind.map(([l,v,c,m])=>`<tr><td>${l}</td><td class="${cTone(c)}-t">${v}</td><td class="muted">${m}</td></tr>`).join("")}</table></div>`;
+  (a.mangadas||[]).forEach((m,i)=>{ const tc=tiemposDe(m).filter(x=>x.v!=null);
+    const cs=CONTEOS.map(cd=>[cd,conteoRes(cd,((a.conteos||{})[cd.id]||{})[m.id])]).filter(x=>x[1]);
+    if(!tc.length&&!cs.length) return;
+    h+=`<div class="card"><div class="lbl">Mangada ${i+1}</div>`;
+    if(tc.length) h+=`<table><tr><th>Tiempo</th><th></th><th>Meta</th></tr>${tc.map(x=>`<tr><td>${x.l}</td><td class="${cTone(x.c)}-t">${mmss(x.v)}</td><td class="muted">${x.meta||""}</td></tr>`).join("")}</table>`;
+    cs.forEach(([cd,r])=>{ h+=`<div class="corrh">${cd.n} <span class="chip ${cTone(r.c)}">${r.txt} · n ${r.tot}</span></div><div class="chips">${cd.vals.map(([v,l])=>`<span class="chip">${l}: ${f0(r.p(v))}%</span>`).join("")}</div>`; });
+    h+=`</div>`; });
+  return h;
+}
+function detScore(a){
+  const filas=SC_CATS.map(([id,n,rg])=>[id,n,rg,(a.cats||{})[id]]).filter(x=>x[3]);
+  if(!filas.length) return "";
+  return `<div class="card scroll"><table><tr><th>Categoría</th><th>n</th><th>CC</th><th>% rango</th><th>Fecas</th><th>Rem.</th></tr>${filas.map(([id,n,rg,x])=>{ const r=scoreCat(x,rg);
+    return `<tr><td>${n}${x.corral?`<br><span class="small muted">Corral ${esc(x.corral)}${x.cant?" · "+esc(x.cant)+" cab":""}</span>`:""}</td><td>${r.cc.n||"—"}</td><td>${f2(r.cc.media)}</td><td class="${r.enRango==null?"":r.enRango>=70?"ok-t":r.enRango>=50?"warn-t":"bad-t"}">${r.enRango==null?"—":f0(r.enRango)+"%"}</td><td>${f2(r.fe.media)}</td><td>${f2(r.re.media)}</td></tr>`; }).join("")}</table>
+    <p class="small muted">Rangos de CC de referencia: secas y preparto 3,25–3,75 · frescas 2,75–3,5 · alta 2,5–3,25 · baja 3–3,5. Fecas ideal 3.</p></div>`;
+}
+
+/* ----- historial ----- */
+function vHistorial(){
+  let h=`<h1>Historial</h1>`+filtroCampo(true);
+  h+=`<div class="subtabs"><button data-histtipo="" aria-current="${S.histTipo===""?"page":"false"}">Todas</button>${AUDS.map(A=>`<button data-histtipo="${A.id}" aria-current="${S.histTipo===A.id?"page":"false"}">${esc(A.n)}</button>`).join("")}</div>`;
+  const L=auditorias(S.campo||null, S.histTipo||null);
+  if(!L.length) return h+`<div class="card muted">Todavía no hay auditorías${S.campo?" en este campo":""}.</div>`;
+  return h+`<div class="card list">${L.map(a=>{ const p=AUD[a.aud].score?null:puntajeAud(a);
+    return `<button class="item" data-open="${a.id}">${p?pctBadge(p.pct):`<span class="pct">CC</span>`}<span class="grow"><b>${esc(AUD[a.aud].n)}</b><span class="small muted">${S.campo?"":esc(a.campo)+" · "}${fmtD(a.fecha)}${a.realizo?" · "+esc(a.realizo):""}${p&&p.m?` · ${p.m} mal`:""}${S.outbox[a.id]?" · sin subir":""}</span></span><span class="muted">›</span></button>`; }).join("")}</div>`;
+}
+function filtroCampo(todos){
+  const cs=campos(); if(!cs.length) return `<div class="card muted">Cargá un campo en la pestaña Auditar o Campos.</div>`;
+  return `<div class="chips" style="margin-bottom:12px">${todos?`<button class="chip ${!S.campo?"sel":""}" data-campo="">Todos</button>`:""}${cs.map(x=>`<button class="chip ${x.id===S.campo?"sel":""}" data-campo="${esc(x.id)}">${esc(x.nombre)}</button>`).join("")}</div>`;
+}
+
+/* ----- resumen por campo ----- */
+function vResumen(){
+  let h=`<h1>Resumen del campo</h1>`+filtroCampo(false);
+  const c=campoDe(S.campo); if(!c) return h+(campos().length?`<div class="card muted">Elegí un campo.</div>`:"");
+  const todas=auditorias(c.id);
+  if(!todas.length) return h+`<div class="card muted">Todavía no hay auditorías en ${esc(c.nombre)}.</div>`;
+  // tablero: última de cada tipo
+  const ult=AUDS.map(A=>{ const L=auditorias(c.id,A.id); return {A, u:L[0], prev:L[1]}; }).filter(x=>x.u);
+  const conP=ult.filter(x=>!x.A.score).map(x=>puntajeAud(x.u).pct).filter(p=>p!=null);
+  const prom=conP.length?conP.reduce((a,b)=>a+b,0)/conP.length:null;
+  const corr=ult.filter(x=>!x.A.score).flatMap(x=>{ const prevH=x.prev?new Set(hallazgos(x.prev).map(y=>y.k)):new Set(); return hallazgos(x.u).map(y=>({...y, A:x.A, rep:prevH.has(y.k)})); });
+  h+=`<div class="kpis"><div class="kpi ${pctCls(prom)}"><span>Puntaje promedio</span><b>${pctTxt(prom)}</b><small>última de cada auditoría</small></div><div class="kpi"><span>Auditorías</span><b>${todas.length}</b><small>desde ${fmtD(todas[todas.length-1].fecha)}</small></div><div class="kpi ${corr.filter(x=>x.rep).length?"bad":"ok"}"><span>Problemas que se repiten</span><b>${corr.filter(x=>x.rep).length}</b><small>igual que la anterior</small></div></div>`;
+  h+=`<div class="card"><div class="lbl">Última auditoría de cada área</div><div class="list">${ult.map(({A,u,prev})=>{ const p=A.score?null:puntajeAud(u).pct, q=prev&&!A.score?puntajeAud(prev).pct:null;
+    return `<button class="item" data-restipo="${A.id}">${A.score?`<span class="pct">CC</span>`:pctBadge(p)}<span class="grow"><b>${esc(A.n)}</b><span class="small muted">${fmtD(u.fecha)}${q!=null&&p!=null?` · <span class="${p>=q?"ok-t":"bad-t"}">${p>=q?"+":""}${f0(p-q)} vs. anterior</span>`:""}</span></span><span class="muted">›</span></button>`; }).join("")}</div>
+    <p class="small muted">Sin hacer: ${AUDS.filter(A=>!auditorias(c.id,A.id).length).map(A=>A.n).join(", ")||"ninguna"}.</p></div>`;
+  if(corr.length) h+=`<div class="card"><div class="lbl">Puntos a corregir (última de cada área)</div>${corr.sort((a,b)=>(b.rep-a.rep)||b.v.localeCompare(a.v)).map(x=>`<div class="it"><span class="l">${esc(x.l)}<br><span class="small muted">${esc(x.A.n)}${x.rep?" · <b class='bad-t'>se repite</b>":""}</span></span>${cellV(x.v)}</div>`).join("")}</div>`;
+  // evolución por tipo
+  const tipos=ult.map(x=>x.A.id); if(!tipos.includes(S.resTipo)) S.resTipo=tipos[0];
+  h+=`<h2>Evolución</h2><div class="subtabs">${ult.map(({A})=>`<button data-restipo="${A.id}" aria-current="${S.resTipo===A.id?"page":"false"}">${esc(A.n)}</button>`).join("")}</div>`;
+  h+=evolucion(c, S.resTipo);
+  h+=`<button class="btn block" data-pdfres="${c.id}" style="margin-top:6px">PDF del resumen del campo</button>`;
+  return h;
+}
+function evolucion(c, audId){
+  const A=AUD[audId], L=auditorias(c.id,audId).slice(0,10).reverse();
+  let h="";
+  if(A.score){
+    h+=`<div class="card scroll"><div class="lbl">CC media por categoría</div><table><tr><th>Categoría</th>${L.map(a=>`<th>${fmtD(a.fecha).slice(0,5)}</th>`).join("")}</tr>${SC_CATS.map(([id,n,rg])=>`<tr><td>${n}</td>${L.map(a=>{ const r=scoreCat((a.cats||{})[id],rg); return `<td class="${r.enRango==null?"":r.enRango>=70?"ok-t":r.enRango>=50?"warn-t":"bad-t"}">${f2(r.cc.media)}</td>`; }).join("")}</tr>`).join("")}</table><p class="small muted">Color según % de vacas dentro del rango de referencia.</p></div>`;
+    return h;
+  }
+  h+=`<div class="card">${lineChart(L.map(a=>({x:fmtD(a.fecha).slice(0,5),y:puntajeAud(a).pct||0})))||`<p class="small muted">Con dos auditorías o más se ve la curva.</p>`}</div>`;
+  if(A.leche){
+    const fil=[["% ATB",a=>{ const n=a.nums||{}; return num(n.vo)&&num(n.atb)!=null?f1(num(n.atb)/num(n.vo)*100):"—"; }],["CEL",a=>f0(num((a.nums||{}).cel))],["UFC",a=>f0(num((a.nums||{}).ufc))]];
+    TCALC.forEach(([k,l])=>fil.push([l, a=>{ const v=(a.mangadas||[]).map(m=>tiemposDe(m).find(x=>x.k===k).v).filter(v=>v!=null); return v.length?mmss(v.reduce((x,y)=>x+y,0)/v.length):"—"; }]));
+    CONTEOS.forEach(cd=>fil.push([cd.n, a=>{ const t={}; Object.values(((a.conteos||{})[cd.id])||{}).forEach(o=>Object.entries(o).forEach(([v,n])=>t[v]=(t[v]||0)+n)); const r=conteoRes(cd,t); return r?r.txt:"—"; }]));
+    h+=`<div class="card scroll"><div class="lbl">Indicadores (tiempos: promedio de mangadas)</div><table><tr><th>Indicador</th>${L.map(a=>`<th>${fmtD(a.fecha).slice(0,5)}</th>`).join("")}</tr>${fil.map(([l,fn])=>`<tr><td>${l}</td>${L.map(a=>`<td>${fn(a)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  }
+  const secs=secciones(audId, corralesDe(c));
+  // también los corrales que ya no están pero tienen historia
+  const extra={}; L.forEach(a=>(a.corrales||[]).forEach(x=>{ if(!corralesDe(c).some(y=>y.id===x.id)) extra[x.id]=x; }));
+  const secs2=secciones(audId, [...corralesDe(c), ...Object.values(extra)]);
+  h+=`<div class="card scroll"><div class="lbl">Ítem por ítem</div><table class="mat"><tr><th>Ítem</th>${L.map(a=>`<th>${fmtD(a.fecha).slice(0,5)}</th>`).join("")}</tr>`;
+  secs2.forEach(s=>{ h+=`<tr><td colspan="${L.length+1}" style="text-align:left;font-weight:800;color:var(--brand2)">${esc(s.n)}</td></tr>`;
+    const filas = s.grupos ? s.grupos.flatMap(g=>g.items.map(([k,l])=>[k,g.n+" · "+l])) : s.items;
+    filas.forEach(([k,l])=>{ if(!L.some(a=>a.items[k]!=null)) return; h+=`<tr><td style="text-align:left">${esc(l)}</td>${L.map(a=>`<td>${cellV(a.items[k])}</td>`).join("")}</tr>`; }); });
+  h+=`</table><p class="small muted">B bien · R regular · M mal. Últimas ${L.length} auditorías.</p></div>`;
+  void secs;
+  return h;
+}
+
+/* ----- campos y ajustes ----- */
+function vAjustes(){
+  let h=`<h1>Campos</h1>`;
+  const cs=campos();
+  h+=`<div class="card"><div class="lbl">Agregar campo</div><div style="display:flex;gap:8px;margin-top:6px"><input type="text" id="nuevo-campo" placeholder="Nombre del campo"><button class="btn solid" data-newcampo="1">Agregar</button></div></div>`;
+  cs.forEach(c=>{
+    const open=S.open["campo-"+c.id];
+    h+=`<div class="card"><button class="sech" data-sec="campo-${esc(c.id)}"><b>${esc(c.nombre)}</b><span class="chip">${corralesDe(c).length} corrales</span><span class="muted">${open?"▴":"▾"}</span></button>`;
+    if(open){
+      h+=`<p class="small muted" style="margin:6px 0">Los corrales y rodeos se auditan uno por uno en Patio de alimentación (ordeñe), Secas y preparto, y Vacas en transición (frescas).</p>`;
+      TIPOS_CORRAL.forEach(([t,tl])=>{ const L=corralesDe(c,[t]); h+=`<div class="corrh">${tl}</div>`;
+        h+= L.length ? L.map(x=>`<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="text" value="${esc(x.nombre)}" data-rencorr="${esc(c.id)}|${x.id}"><button class="btn sm danger" data-rmcorr="${esc(c.id)}|${x.id}">Quitar</button></div>`).join("") : `<p class="small muted" style="margin:2px 0">Ninguno.</p>`; });
+      h+=`<div style="display:flex;gap:6px;margin-top:10px"><input type="text" id="cn-${esc(c.id)}" placeholder="Nuevo corral (ej. Rodeo 1)"><select id="ct-${esc(c.id)}" style="max-width:150px">${TIPOS_CORRAL.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select><button class="btn sm" data-addcorr="${esc(c.id)}">+</button></div>
+        <div style="display:flex;gap:8px;margin-top:14px"><input type="text" id="rn-${esc(c.id)}" value="${esc(c.nombre)}"><button class="btn sm" data-rencampo="${esc(c.id)}">Renombrar</button></div>
+        <button class="btn danger block" style="margin-top:10px" data-delcampo="${esc(c.id)}">Borrar campo</button>`;
+    }
+    h+=`</div>`;
+  });
+  const link=location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"");
+  h+=`<h2>Ajustes</h2><div class="card">${fld("Tu nombre (aparece como “Realizó”)",`<input type="text" id="aj-auditor" value="${esc(S.set.auditor)}">`)}
+    ${fld("Código del campo / equipo",`<input type="text" id="aj-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,"El mismo código de la app de cría sirve acá.")}
+    <details><summary>Servidor</summary>${fld("Dirección del servidor",`<input type="url" id="aj-api" value="${esc(S.set.api)}" placeholder="https://script.google.com/macros/s/…/exec">`)}</details>
+    <button class="btn solid block" data-guardaraj="1">Guardar ajustes</button>
+    ${S.syncErr?`<p class="small bad-t">${esc(S.syncErr)}</p>`:""}</div>
+    <div class="card"><div class="lbl">Compartir la app</div><p class="small" style="word-break:break-all">${esc(link)}</p><div class="grid"><button class="btn wa" data-walink="1">Mandar por WhatsApp</button><button class="btn" data-subirtodo="1">Subir todo de nuevo</button></div>
+    <p class="small muted">Versión ${APP_VER} · funciona sin señal y sube cuando hay.</p></div>`;
+  return h;
+}
+
+/* ====================== textos para compartir y PDF ====================== */
+function textoWA(a){
+  const A=AUD[a.aud], p=puntajeAud(a), hall=hallazgos(a);
+  let t=`*${A.n}* · ${a.campo}\n${fmtD(a.fecha)}${a.realizo?" · "+a.realizo:""}\n`;
+  if(!A.score) t+=`Puntaje: *${pctTxt(p.pct)}* (${p.n} ítems, ${p.m} mal, ${p.r} regular)\n`;
+  if(A.leche){ lecheInd(a).forEach(([l,v,,m])=>t+=`${l}: ${v} (meta ${m})\n`);
+    (a.mangadas||[]).forEach((m,i)=>{ const tc=tiemposDe(m).filter(x=>x.v!=null&&x.meta); if(tc.length) t+=`Mangada ${i+1}: `+tc.map(x=>`${x.l} ${mmss(x.v)}${x.c===1?" ✔":x.c===3?" ✘":" ~"}`).join(" · ")+"\n"; }); }
+  if(A.score) SC_CATS.forEach(([id,n,rg])=>{ const x=(a.cats||{})[id]; if(!x) return; const r=scoreCat(x,rg); if(r.cc.n) t+=`${n}: CC ${f2(r.cc.media)} (${f0(r.enRango)}% en rango), fecas ${f2(r.fe.media)}\n`; });
+  if(hall.length) t+=`\n*A corregir*\n`+hall.map(x=>`${x.v==="3"?"🔴":"🟡"} ${x.l}`).join("\n")+"\n";
+  if(a.obs) t+=`\n*Acuerdos*\n${a.obs}\n`;
+  return t+`\nAPSAVET`;
+}
+function abrirWA(t){ window.open("https://wa.me/?text="+encodeURIComponent(t),"_blank"); }
+function pdfCab(tit,sub){ return `<div class="ph"><div class="logo"><b>APSA<span class="v">VET</span></b><small>Asesoramiento en Producción y Salud Animal</small></div><div class="r"><b>${esc(tit)}</b><small>${esc(sub)}</small></div></div><div class="barra"></div>`; }
+const pdfPie = () => `<div class="foot"><span>APSAVET · Auditoría de Campo</span><span>Emitido ${fmtD(todayStr())}</span></div>`;
+function imprimir(html,titulo){
+  $("#pdf").innerHTML=html; const tt=document.title; document.title=titulo;
+  document.body.classList.add("imprimiendo");
+  const fin=()=>{ document.body.classList.remove("imprimiendo"); document.title=tt; window.removeEventListener("afterprint",fin); };
+  window.addEventListener("afterprint",fin); setTimeout(()=>window.print(),80); setTimeout(fin,60000);
+}
+function pdfAud(a){
+  const A=AUD[a.aud], p=puntajeAud(a), hall=hallazgos(a);
+  let h=pdfCab(A.n, `${a.campo} · ${fmtD(a.fecha)}`)+`<h1>${esc(A.n)} — ${esc(a.campo)}</h1><p>${fmtD(a.fecha)}${a.realizo?" · Realizó: "+esc(a.realizo):""}</p>`;
+  if(!A.score) h+=`<div class="kp"><div><span>Puntaje</span><b>${pctTxt(p.pct)}</b></div><div><span>Ítems calificados</span><b>${p.n}</b></div><div><span>Mal</span><b>${p.m}</b></div><div><span>Regular</span><b>${p.r}</b></div></div>`;
+  if(hall.length) h+=`<h2>A corregir</h2><table><tr><th>Ítem</th><th>Calificación</th></tr>${hall.map(x=>`<tr><td>${esc(x.l)}</td><td class="c${x.v}">${VTXT[x.v]}</td></tr>`).join("")}</table>`;
+  if(A.leche){ const ind=lecheInd(a); if(ind.length) h+=`<h2>Indicadores</h2><table><tr><th>Indicador</th><th>Valor</th><th>Meta</th></tr>${ind.map(([l,v,c,m])=>`<tr><td>${l}</td><td class="c${c}">${v}</td><td>${m}</td></tr>`).join("")}</table>`;
+    (a.mangadas||[]).forEach((m,i)=>{ const tc=tiemposDe(m).filter(x=>x.v!=null); const cs=CONTEOS.map(cd=>[cd,conteoRes(cd,((a.conteos||{})[cd.id]||{})[m.id])]).filter(x=>x[1]);
+      if(tc.length||cs.length) h+=`<h2>Mangada ${i+1}</h2><table><tr><th>Indicador</th><th>Resultado</th><th>Meta</th></tr>${tc.map(x=>`<tr><td>${x.l}</td><td class="${x.c?"c"+x.c:""}">${mmss(x.v)}</td><td>${x.meta||""}</td></tr>`).join("")}${cs.map(([cd,r])=>`<tr><td>${cd.n} (n ${r.tot})</td><td class="c${r.c}">${cd.vals.map(([v,l])=>`${l} ${f0(r.p(v))}%`).join(" · ")}</td><td>${cd.meta}</td></tr>`).join("")}</table>`; }); }
+  secciones(a.aud,a.corrales).forEach(s=>{ const filas=s.grupos?s.grupos.flatMap(g=>g.items.map(([k,l])=>[k,g.n+" · "+l])):s.items; const con=filas.filter(([k])=>a.items[k]!=null);
+    if(!con.length && !(a.notas||{})[s.id]) return;
+    h+=`<h2>${esc(s.n)} · ${pctTxt(puntaje(a.items,filas.map(x=>x[0])).pct)}</h2>`;
+    if(con.length) h+=`<table><tr><th>Ítem</th><th>Calificación</th></tr>${con.map(([k,l])=>`<tr><td>${esc(l)}</td><td class="c${a.items[k]}">${VTXT[a.items[k]]}</td></tr>`).join("")}</table>`;
+    if((a.notas||{})[s.id]) h+=`<p><b>Observaciones:</b> ${esc(a.notas[s.id])}</p>`; });
+  if(A.score){ const filas=SC_CATS.filter(([id])=>(a.cats||{})[id]); if(filas.length) h+=`<h2>Score corporal y fecas</h2><table><tr><th>Categoría</th><th>Corral</th><th>n</th><th>CC media</th><th>% en rango</th><th>Fecas</th><th>Remanente</th></tr>${filas.map(([id,n,rg])=>{ const x=a.cats[id], r=scoreCat(x,rg); return `<tr><td>${n}</td><td>${esc(x.corral||"")}</td><td>${r.cc.n||""}</td><td>${f2(r.cc.media)}</td><td>${r.enRango==null?"—":f0(r.enRango)+"%"} (${rg[0]}–${rg[1]})</td><td>${f2(r.fe.media)}</td><td>${f2(r.re.media)}</td></tr>`; }).join("")}</table>`; }
+  if(a.obs) h+=`<h2>Observaciones y acuerdos</h2><p style="white-space:pre-wrap">${esc(a.obs)}</p>`;
+  imprimir(h+pdfPie(), `${A.n} ${a.campo} ${a.fecha}`);
+}
+function pdfResumen(c){
+  const ult=AUDS.map(A=>{ const L=auditorias(c.id,A.id); return {A,u:L[0],prev:L[1],L}; }).filter(x=>x.u);
+  let h=pdfCab("Resumen de auditorías", c.nombre)+`<h1>Resumen de auditorías — ${esc(c.nombre)}</h1>`;
+  h+=`<h2>Última auditoría de cada área</h2><table><tr><th>Auditoría</th><th>Fecha</th><th>Puntaje</th><th>Anterior</th><th>Mal / regular</th></tr>${ult.map(({A,u,prev})=>{ if(A.score) return `<tr><td>${A.n}</td><td>${fmtD(u.fecha)}</td><td colspan="3">ver detalle</td></tr>`; const p=puntajeAud(u), q=prev?puntajeAud(prev).pct:null; return `<tr><td>${A.n}</td><td>${fmtD(u.fecha)}</td><td class="c${p.pct>=85?1:p.pct>=70?2:3}">${pctTxt(p.pct)}</td><td>${q==null?"—":pctTxt(q)+" ("+fmtD(prev.fecha)+")"}</td><td>${p.m} / ${p.r}</td></tr>`; }).join("")}</table>`;
+  const corr=ult.filter(x=>!x.A.score).flatMap(x=>{ const pv=x.prev?new Set(hallazgos(x.prev).map(y=>y.k)):new Set(); return hallazgos(x.u).map(y=>({...y,A:x.A,rep:pv.has(y.k)})); });
+  if(corr.length) h+=`<h2>Puntos a corregir</h2><table><tr><th>Ítem</th><th>Área</th><th>Calificación</th><th>Se repite</th></tr>${corr.sort((a,b)=>(b.rep-a.rep)||b.v.localeCompare(a.v)).map(x=>`<tr><td>${esc(x.l)}</td><td>${x.A.n}</td><td class="c${x.v}">${VTXT[x.v]}</td><td>${x.rep?"Sí":""}</td></tr>`).join("")}</table>`;
+  ult.filter(x=>!x.A.score&&x.L.length>1).forEach(({A,L})=>{ const LL=L.slice(0,8).reverse(); h+=`<h2>${A.n} — evolución</h2><table><tr><th>Fecha</th>${LL.map(a=>`<th>${fmtD(a.fecha)}</th>`).join("")}</tr><tr><td>Puntaje</td>${LL.map(a=>{ const p=puntajeAud(a).pct; return `<td class="c${p>=85?1:p>=70?2:3}">${pctTxt(p)}</td>`; }).join("")}</tr></table>`; });
+  imprimir(h+pdfPie(), `Resumen auditorías ${c.nombre}`);
+}
+
+/* ====================== acciones ====================== */
+function setPath(o,path,v){ const p=path.split("."); let x=o; for(let i=0;i<p.length-1;i++){ x[p[i]]=x[p[i]]||{}; x=x[p[i]]; } x[p[p.length-1]]=v; }
+function rerender(){ const y=window.scrollY; render(); window.scrollTo(0,y); }
+function nuevoCampo(nombre){
+  nombre=String(nombre||"").trim(); if(!nombre){ toast("Escribí el nombre del campo"); return; }
+  if(campos().some(c=>norm(c.nombre)===norm(nombre))){ toast("Ese campo ya está"); return; }
+  const id="campo-"+slug(nombre)+"-"+Math.random().toString(36).slice(2,5);
+  put({clase:"config", tipo:T_CAMPO, id, nombre, corrales:[]}); S.campo=id; persist(); render(); toast("Campo agregado");
+}
+function agregarCorral(c, nombre, tipo){
+  nombre=String(nombre||"").trim(); if(!nombre){ toast("Escribí el nombre del corral"); return null; }
+  const x={id:"co-"+uid(), nombre, tipo}; put({...c, corrales:[...(c.corrales||[]), x]}); return x;
+}
+
+document.addEventListener("click", e=>{
+  const b=e.target.closest("button"); if(!b) return; const d=b.dataset;
+  if(d.tab){ S.tab=d.tab; S.detalle=null; render(); window.scrollTo(0,0); return; }
+  if(b.id==="btn-sync"){ sync(); toast(S.set.codigo?"Sincronizando…":"Cargá el código en Campos → Ajustes"); return; }
+  if(d.campo!==undefined){ S.campo=d.campo; persist(); rerender(); return; }
+  if(d.newcampo){ nuevoCampo($("#nuevo-campo").value); return; }
+  if(d.aud){ const c=campoDe(S.campo); if(!c) return; S.fecha=$("#in-fecha").value; const r=$("#in-realizo").value.trim(); if(r){ S.set.auditor=r; persist(); }
+    const k=c.id+"|"+d.aud; S.form = S.drafts[k] || nuevoForm(d.aud,c);
+    if(S.drafts[k]) toast("Seguís la que habías dejado sin terminar");
+    S.open={}; render(); window.scrollTo(0,0); return; }
+  if(d.resume){ S.form=S.drafts[d.resume]; S.campo=S.form.campoId; S.open={}; render(); window.scrollTo(0,0); return; }
+  if(d.back){ if(S.form){ S.drafts[draftKey(S.form)]=S.form; S.form=null; persist(); } S.detalle=null; render(); window.scrollTo(0,0); return; }
+  if(d.sec){ S.open[d.sec] = d.sec.startsWith("cat-")||d.sec.startsWith("campo-") ? !S.open[d.sec] : S.open[d.sec]===false; rerender(); return; }
+  const f=S.form;
+  if(f){
+    if(d.v){ const i=d.v.lastIndexOf("|"), k=d.v.slice(0,i), v=d.v.slice(i+1); if(String(f.items[k])===v) delete f.items[k]; else f.items[k]=v; vibrar(); guardarDraft(); rerender(); return; }
+    if(d.allok){ d.allok.split(",").forEach(k=>{ if(f.items[k]==null) f.items[k]="1"; }); guardarDraft(); rerender(); return; }
+    if(d.now){ const [mid,k]=d.now.split("|"), m=f.mangadas.find(x=>x.id===mid); if(!m) return;
+      if(m.t0==null){ m.t0=Date.now(); const ya=Object.entries(m.t).filter(([kk])=>kk!==k).map(([,v])=>v).filter(v=>v!=null); m.base=ya.length?Math.max(...ya):0; m.t[k]=m.base; } else m.t[k]=Math.round((Date.now()-m.t0)/1000) + (m.base||0);
+      vibrar(); guardarDraft(); rerender(); return; }
+    if(d.addm){ f.mangadas.push({id:uid(),t:{}}); guardarDraft(); rerender(); return; }
+    if(d.rmm){ if(!armar(b,"¿Seguro? Tocá de nuevo")) return; f.mangadas=f.mangadas.filter(m=>m.id!==d.rmm); CONTEOS.forEach(cd=>{ if(f.conteos[cd.id]) delete f.conteos[cd.id][d.rmm]; }); guardarDraft(); rerender(); return; }
+    if(d.cnt){ const [cid,mid,v]=d.cnt.split("|"); f.conteos[cid]=f.conteos[cid]||{}; const o=f.conteos[cid][mid]=f.conteos[cid][mid]||{}; o[v]=(o[v]||0)+1; (f._hist=f._hist||[]).push([cid,mid,v]); vibrar(); guardarDraft(); rerender(); return; }
+    if(d.undo){ const [cid,mid]=d.undo.split("|"); const H=f._hist||[]; for(let i=H.length-1;i>=0;i--){ if(H[i][0]===cid&&H[i][1]===mid){ const o=f.conteos[cid][mid]; o[H[i][2]]=Math.max(0,(o[H[i][2]]||0)-1); H.splice(i,1); break; } } guardarDraft(); rerender(); return; }
+    if(d.cc){ const [cat,dim,v]=d.cc.split("|"); const x=f.cats[cat]=f.cats[cat]||{}; x[dim]=x[dim]||{}; x[dim][v]=(x[dim][v]||0)+1; (x.hist=x.hist||[]).push([dim,v]); vibrar(); guardarDraft(); rerender(); return; }
+    if(d.ccundo){ const x=f.cats[d.ccundo]; if(x&&x.hist&&x.hist.length){ const [dim,v]=x.hist.pop(); x[dim][v]=Math.max(0,(x[dim][v]||0)-1); guardarDraft(); rerender(); } return; }
+    if(d.addcorrform){ const c=campoDe(f.campoId); const x=agregarCorral(c, $("#add-corr-"+d.addcorrform).value, $("#add-corr-t-"+d.addcorrform).value); if(x){ f.corrales.push(x); guardarDraft(); rerender(); toast("Corral agregado al campo"); } return; }
+    if(d.discard){ if(!armar(b,"¿Vaciar? Tocá de nuevo")) return; delete S.drafts[draftKey(f)]; S.form=null; persist(); render(); window.scrollTo(0,0); toast("Auditoría descartada"); return; }
+    if(d.save){ guardarForm(); return; }
+  }
+  if(d.histtipo!==undefined){ S.histTipo=d.histtipo; rerender(); return; }
+  if(d.restipo){ S.resTipo=d.restipo; S.tab="resumen"; rerender(); return; }
+  if(d.open){ S.detalle=d.open; render(); window.scrollTo(0,0); return; }
+  if(d.wa){ abrirWA(textoWA(S.R[d.wa])); return; }
+  if(d.pdf){ pdfAud(S.R[d.pdf]); return; }
+  if(d.pdfres){ pdfResumen(campoDe(d.pdfres)); return; }
+  if(d.edit){ const a=S.R[d.edit]; const fm={...JSON.parse(JSON.stringify(a)), notas:a.notas||{}, nums:a.nums||{}, mangadas:(a.mangadas||[]).map(m=>({...m})), conteos:a.conteos||{}, cats:a.cats||{}, items:a.items||{}};
+    if(AUD[a.aud].leche && !fm.mangadas.length) fm.mangadas=[{id:uid(),t:{}}];
+    S.form=S.drafts["ed|"+a.id]||fm; S.campo=a.campoId; S.tab="auditar"; S.detalle=null; S.open={}; render(); window.scrollTo(0,0); return; }
+  if(d.del){ if(!armar(b,"¿Borrar? Tocá de nuevo")) return; put({...S.R[d.del], borrado:true}); S.detalle=null; render(); toast("Auditoría borrada"); return; }
+  if(d.addcorr){ const c=campoDe(d.addcorr); if(agregarCorral(c,$("#cn-"+d.addcorr).value,$("#ct-"+d.addcorr).value)){ rerender(); toast("Corral agregado"); } return; }
+  if(d.rmcorr){ if(!armar(b,"¿Seguro?")) return; const [cid,xid]=d.rmcorr.split("|"), c=campoDe(cid); put({...c, corrales:(c.corrales||[]).map(x=>x.id===xid?{...x,borrado:true}:x)}); rerender(); return; }
+  if(d.rencampo){ const c=campoDe(d.rencampo), n=$("#rn-"+d.rencampo).value.trim(); if(n){ put({...c,nombre:n}); rerender(); toast("Nombre cambiado"); } return; }
+  if(d.delcampo){ if(!armar(b,"¿Borrar el campo? Tocá de nuevo")) return; put({...campoDe(d.delcampo), borrado:true}); if(S.campo===d.delcampo) S.campo=""; render(); toast("Campo borrado"); return; }
+  if(d.guardaraj){ S.set.auditor=$("#aj-auditor").value.trim(); const cod=$("#aj-codigo").value.trim().toUpperCase(); if(cod!==S.set.codigo){ S.set.codigo=cod; } const api=$("#aj-api").value.trim(); if(api) S.set.api=api; persist(); toast("Ajustes guardados"); sync(); rerender(); return; }
+  if(d.walink){ abrirWA("App de auditoría de campo APSAVET (funciona sin señal):\n"+location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"")); return; }
+  if(d.subirtodo){ if(!armar(b,"Tocá de nuevo para subir todo")) return; Object.keys(S.R).forEach(id=>S.outbox[id]=true); persist(); sync(); toast("Subiendo todo…"); return; }
+});
+document.addEventListener("input", e=>{
+  const t=e.target, f=S.form;
+  if(f && t.dataset.f){ setPath(f,t.dataset.f,t.value); guardarDraft(); if(t.dataset.f.startsWith("nums.")){ const el=$("#leche-ind"); if(el) el.innerHTML=lecheInd(f).map(([l,v,c,m])=>`<span class="chip ${cTone(c)}">${l}: ${v} (${m})</span>`).join(""); } if(t.dataset.f==="fecha"||t.dataset.f==="realizo") savebar(); return; }
+});
+document.addEventListener("change", e=>{
+  const t=e.target, f=S.form;
+  if(f && t.dataset.t){ const [mid,k]=t.dataset.t.split("|"), m=f.mangadas.find(x=>x.id===mid); const v=parseT(t.value); if(v==null) delete m.t[k]; else m.t[k]=v; guardarDraft(); rerender(); return; }
+  if(t.dataset.rencorr){ const [cid,xid]=t.dataset.rencorr.split("|"), c=campoDe(cid), n=t.value.trim(); if(n) put({...c, corrales:(c.corrales||[]).map(x=>x.id===xid?{...x,nombre:n}:x)}); toast("Corral renombrado"); return; }
+});
+document.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id==="nuevo-campo"){ e.preventDefault(); nuevoCampo(e.target.value); } });
+
+/* ====================== arranque ====================== */
+(async function init(){
+  await store.open();
+  S.R=await store.get("R")||{}; S.outbox=await store.get("outbox")||{}; S.lastSync=await store.get("lastSync")||0; S.drafts=await store.get("drafts")||{};
+  S.set={...S.set, ...(await store.get("set")||{})}; const ui=await store.get("ui")||{}; S.campo=ui.campo||"";
+  const qs=new URLSearchParams(location.search);
+  if(qs.get("api")) S.set.api=qs.get("api");
+  if(qs.get("codigo")) S.set.codigo=qs.get("codigo").trim().toUpperCase();
+  if(qs.get("estab")) S.set.estab=qs.get("estab");
+  if(!S.set.api && API_DEFAULT) S.set.api=API_DEFAULT;
+  if(S.campo && !campoDe(S.campo)) S.campo="";
+  if(!S.campo && campos().length===1) S.campo=campos()[0].id;
+  persist(); render(); sync();
+  if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+    try{
+      const habia=!!navigator.serviceWorker.controller;
+      await navigator.serviceWorker.register("sw.js");
+      const aplicar=()=>{ if(S.form){ toast("Hay una versión nueva: se aplica al terminar"); return; } location.reload(); };
+      navigator.serviceWorker.addEventListener("message", e=>{ if(e.data&&e.data.tipo==="nueva-version") aplicar(); });
+      navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if(habia) aplicar(); });
+    }catch(_){}
+  }
+})();
+// para pruebas
+window.__AU = {S, render, puntajeAud, secciones, AUDS};
+})();
+</script>
+</body>
+</html>
