@@ -171,8 +171,8 @@ details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0
 /* ====================== configuración ====================== */
 // Mismo servidor y mismo método que la app de cría (Apps Script /exec). Se puede pasar en el link: ?api=...
 const API_DEFAULT = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
-const APP_VER = "au-v2";
-const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria";   // tipos propios: la app de cría no los muestra
+const APP_VER = "au-v3";
+const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario";   // tipos propios: la app de cría no los muestra
 
 /* ---- corrales / grupos que se cargan por campo ---- */
 const TIPOS_CORRAL = [["ordene","Rodeo en ordeñe"],["seca","Secas"],["preparto","Preparto"],["fresca","Frescas / posparto"]];
@@ -264,7 +264,7 @@ const store = {
     try{ this.db.transaction("kv","readwrite").objectStore("kv").put(v,k); }catch(_){} }
 };
 
-const S = { tab:"auditar", R:{}, outbox:{}, drafts:{}, lastSync:0, set:{api:"",codigo:"",codigoSync:"",estab:"",rol:"",auditor:""},
+const S = { tab:"auditar", R:{}, outbox:{}, drafts:{}, lastSync:0, set:{api:"",codigo:"",codigoSync:"",estab:"",rol:"",auditor:"",usrId:"",nombre:"",celular:""},
   campo:"", fecha:"", form:null, open:{}, detalle:null, resTipo:"", histTipo:"", syncState:"", syncErr:"" };
 let saveT;
 function persist(){ clearTimeout(saveT); saveT=setTimeout(()=>{ store.set("R",S.R); store.set("outbox",S.outbox); store.set("set",S.set); store.set("lastSync",S.lastSync); store.set("drafts",S.drafts); store.set("ui",{campo:S.campo}); },150); }
@@ -328,6 +328,56 @@ function scoreCat(x, rango){
   return o;
 }
 
+/* ====================== usuarios: el administrador habilita o deshabilita cada celular ======================
+   El administrador es quien entra con el código de administrador (el servidor le devuelve rol "admin").
+   Cualquier otro celular que entra con el link queda anotado con su nombre y celular y no puede usar la app
+   hasta que el administrador lo habilita. Si lo deshabilita, la próxima vez que esa app se conecta queda bloqueada. */
+const esAdmin = () => S.set.rol==="admin";
+const usrRecId = () => "acu-"+S.set.usrId;
+const usrRec = () => S.R[usrRecId()];
+const usuarios = () => Object.values(S.R).filter(r=>r.tipo===T_USR && !r.borrado).sort((a,b)=>(!!b.pend)-(!!a.pend) || (a.activo===false)-(b.activo===false) || String(a.nombre).localeCompare(String(b.nombre),"es"));
+const usrPendientes = () => usuarios().filter(u=>u.pend);
+const equipoTxt = () => { const u=navigator.userAgent; const m=u.match(/\(([^)]+)\)/); const so=/iPhone|iPad/.test(u)?"iPhone":/Android/.test(u)?((m&&m[1].split(";").map(x=>x.trim()).find(x=>/SM-|Moto|Redmi|Pixel|[A-Z]{2,}\d/.test(x)))||"Android"):"Compu"; return so; };
+function registrarUsuario(){
+  if(esAdmin() || !S.set.usrId || !S.set.nombre || !S.set.codigo) return false;
+  const r=usrRec(), hoy=todayStr();
+  if(!r){ put({clase:"config", tipo:T_USR, id:usrRecId(), nombre:S.set.nombre, celular:S.set.celular||"", equipo:equipoTxt(), alta:hoy, ultima:hoy, activo:false, pend:true}); return true; }
+  if(r.borrado) return false;
+  if(r.nombre!==S.set.nombre || (r.celular||"")!==(S.set.celular||"") || r.ultima!==hoy){ put({...r, nombre:S.set.nombre, celular:S.set.celular||"", ultima:hoy}); return true; }
+  return false;
+}
+/* qué puede hacer este celular: "ok", "datos" (falta nombre/código), "validar" (nunca se conectó), "pend" o "bloq" */
+function acceso(){
+  if(esAdmin()) return "ok";
+  if(!S.set.nombre || !S.set.codigo) return "datos";
+  const r=usrRec();
+  if(!r) return S.validado||S.set.codigoSync===S.set.codigo ? "pend" : "validar";
+  if(r.borrado || (r.activo===false && !r.pend)) return "bloq";
+  if(r.pend || r.activo!==true) return "pend";
+  return "ok";
+}
+function vAcceso(a){
+  if(a==="datos") return `<div class="card"><h2 style="margin-top:0">Bienvenido a Auditoría Campo</h2><p class="small muted">Poné tu nombre y tu celular. El asesor de APSAVET te habilita y después ya podés cargar.</p>
+    ${fld("Tu nombre",`<input type="text" id="su-nombre" value="${esc(S.set.nombre)}" autocomplete="name">`)}${fld("Tu celular",`<input type="text" inputmode="tel" id="su-cel" value="${esc(S.set.celular)}">`)}
+    ${fld("Código",`<input type="text" id="su-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,S.set.codigo?"Ya viene cargado con el link.":"Te lo pasa el asesor.")}
+    <button class="btn solid block" data-sudatos="1">Entrar</button></div>`;
+  const msg = a==="validar" ? [`Falta conectarse una vez`,`Para entrar la primera vez el celular necesita señal. Apenas se conecte, quedás anotado y el asesor te habilita.`]
+    : a==="pend" ? [`Esperando autorización`,`${esc(S.set.nombre)}: ya quedaste anotado. Falta que el asesor te habilite; cuando lo haga, la app se abre sola.`]
+    : [`Usuario deshabilitado`,`${esc(S.set.nombre)}: tu acceso está deshabilitado. Pedile al asesor que te vuelva a habilitar.${Object.keys(S.outbox).length?" Lo que habías cargado sigue guardado y se sube cuando haya señal.":""}`];
+  return `<div class="card" style="text-align:center;padding:28px 18px"><h2 style="margin-top:0">${msg[0]}</h2><p class="muted">${msg[1]}</p>
+    ${S.syncErr?`<p class="small bad-t">${esc(S.syncErr)}</p>`:""}<button class="btn solid" data-reintentar="1">Reintentar</button>
+    <details style="margin-top:14px;text-align:left"><summary>Cambiar mi nombre o el código</summary><div style="margin-top:8px">${fld("Tu nombre",`<input type="text" id="su-nombre" value="${esc(S.set.nombre)}">`)}${fld("Tu celular",`<input type="text" inputmode="tel" id="su-cel" value="${esc(S.set.celular)}">`)}${fld("Código",`<input type="text" id="su-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters">`)}<button class="btn block" data-sudatos="1">Guardar</button></div></details></div>`;
+}
+function vUsuarios(){
+  const U=usuarios();
+  return `<div class="card"><div class="lbl">Usuarios</div><p class="small muted" style="margin:6px 0">Cada celular que entra con el link queda anotado acá. No puede usar la app hasta que lo habilitás. Si lo deshabilitás, se bloquea la próxima vez que se conecta.</p>
+    ${U.length?U.map(u=>{ const on=u.activo===true&&!u.pend;
+      return `<div class="kblock"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">${esc(u.nombre||"Sin nombre")}</b><span class="chip ${u.pend?"warn":on?"ok":"bad"}">${u.pend?"Esperando":on?"Habilitado":"Deshabilitado"}</span>${S.outbox[u.id]?`<span class="chip">sin subir</span>`:""}</div>
+        <div class="small muted" style="margin:4px 0 8px">${u.celular?"Cel. "+esc(u.celular)+" · ":""}${esc(u.equipo||"")}${u.alta?" · alta "+fmtD(u.alta):""}${u.ultima?" · última vez "+fmtD(u.ultima):""}</div>
+        <div style="display:flex;gap:8px"><button class="btn ${on?"":"solid"}" style="flex:1" data-usract="${esc(u.id)}">${on?"Deshabilitar":"Habilitar"}</button><button class="btn danger sm" data-usrdel="${esc(u.id)}">Quitar</button></div></div>`; }).join("")
+      :`<p class="muted">Todavía no entró nadie con el link.</p>`}</div>`;
+}
+
 /* ====================== sincronización (mismo protocolo que la app de cría) ====================== */
 let syncT;
 function syncSoon(){ clearTimeout(syncT); syncT=setTimeout(sync,2500); renderSync(); }
@@ -344,7 +394,7 @@ async function sync(){
     if(!j.ok) throw new Error(j.error||"error");
     if(j.rol) S.set.rol=j.rol;
     if(j.estab) S.set.estab=j.estab;
-    (j.registros||[]).forEach(rec=>{ if(rec.tipo!==T_CAMPO && rec.tipo!==T_AUD) return; if(!S.outbox[rec.id]) S.R[rec.id]=rec; });
+    (j.registros||[]).forEach(rec=>{ if(rec.tipo!==T_CAMPO && rec.tipo!==T_AUD && rec.tipo!==T_USR) return; if(!S.outbox[rec.id]) S.R[rec.id]=rec; });
     S.lastSync=j.ahora; S.set.codigoSync=S.set.codigo;
     const ids=Object.keys(S.outbox);
     for(let i=0;i<ids.length;i+=100){
@@ -354,7 +404,8 @@ async function sync(){
       const jp=await rp.json(); if(!jp.ok) throw new Error(jp.error||"error");
       chunk.forEach(id=>{ if(S.R[id] && S.R[id].actualizadoLocal===vers[id]) delete S.outbox[id]; });
     }
-    S.syncState="ok"; S.syncErr="";
+    S.syncState="ok"; S.syncErr=""; S.validado=true;
+    if(registrarUsuario()) setTimeout(sync,500);
     persist(); if(!S.form) render();
   }catch(e){ S.syncState="err"; S.syncErr=String(e.message||e); if(S.syncErr.includes("CODIGO")) S.syncErr="El código de acceso no es válido"; }
   renderSync();
@@ -392,6 +443,8 @@ function render(){
   const c=campoDe(S.campo);
   $("#h-sub").textContent = "APSAVET" + (c?" · "+c.nombre:"");
   const m=$("#app"); $("#savebar").innerHTML="";
+  const ac=acceso(); $("#tabs").hidden = ac!=="ok";
+  if(ac!=="ok"){ S.form=null; m.innerHTML=vAcceso(ac); renderSync(); return; }
   if(S.tab==="auditar") m.innerHTML = S.form ? vForm() : vInicio();
   else if(S.tab==="resumen") m.innerHTML = vResumen();
   else if(S.tab==="historial") m.innerHTML = S.detalle ? vDetalle() : vHistorial();
@@ -408,6 +461,7 @@ function selCampo(){
 }
 function vInicio(){
   let h=bannerInstalar()+`<h1>Nueva auditoría</h1>`;
+  if(esAdmin()&&usrPendientes().length){ const n=usrPendientes().length; h+=`<div class="banner"><b>${n} usuario${n>1?"s":""} esperando autorización.</b> <button class="chip" data-tab="ajustes">Ver usuarios</button></div>`; }
   if(!S.set.codigo && S.set.api) h+=`<div class="banner"><b>Falta el código.</b> La app funciona igual y guarda en el celular; sube todo cuando cargues el código en Campos → Servidor.</div>`;
   const pend=Object.entries(S.drafts).filter(([,f])=>f&&campoDe(f.campoId));
   if(pend.length) h+=`<div class="card"><div class="lbl">Sin terminar</div><div class="list">${pend.map(([k,f])=>`<button class="item" data-resume="${esc(k)}"><span class="grow"><b>${esc(AUD[f.aud].n)}</b><span class="small muted">${esc(campoDe(f.campoId).nombre)} · ${fmtD(f.fecha)}${f.id?" · editando":""}</span></span>${pctBadge(puntaje(f.items,secciones(f.aud,f.corrales).flatMap(s=>itemsDe(s).map(x=>x[0]))).pct)}</button>`).join("")}</div></div>`;
@@ -512,7 +566,7 @@ function guardarForm(){
   if(!p.n && !Object.values(f.items).length && !tieneScore && !tieneLeche){ toast("Cargá al menos un dato antes de guardar"); return; }
   const rec={clase:"config", tipo:T_AUD, id:f.id||"aud-"+uid(), aud:f.aud, campoId:f.campoId, campo:f.campo, fecha:f.fecha, realizo:(f.realizo||"").trim(),
     corrales:f.corrales, items:{...f.items}, notas:Object.fromEntries(Object.entries(f.notas).filter(([,v])=>String(v).trim())), obs:(f.obs||"").trim(),
-    pct:p.pct, malos:p.m, regulares:p.r, detalle:`${A.n} · ${f.campo} · ${fmtD(f.fecha)}${p.pct!=null?" · "+pctTxt(p.pct):""}`};
+    pct:p.pct, malos:p.m, regulares:p.r, usuario:(f.id&&S.R[f.id]&&S.R[f.id].usuario)||S.set.usrId, detalle:`${A.n} · ${f.campo} · ${fmtD(f.fecha)}${p.pct!=null?" · "+pctTxt(p.pct):""}`};
   if(A.leche){ rec.nums={...f.nums}; rec.mangadas=f.mangadas.map(m=>({id:m.id,t:{...m.t}})); rec.conteos=JSON.parse(JSON.stringify(f.conteos)); }
   if(A.score){ rec.cats=JSON.parse(JSON.stringify(f.cats)); Object.values(rec.cats).forEach(x=>delete x.hist); }
   if(f.id && S.R[f.id]) rec.creado=S.R[f.id].creado;
@@ -543,7 +597,7 @@ function vDetalle(){
   });
   if(A.score) h+=detScore(a);
   if(a.obs) h+=`<div class="card"><div class="lbl">Observaciones y acuerdos</div><p style="margin:6px 0 0;white-space:pre-wrap">${esc(a.obs)}</p></div>`;
-  h+=`<div class="grid"><button class="btn wa" data-wa="${a.id}">WhatsApp</button><button class="btn" data-pdf="${a.id}">PDF</button><button class="btn" data-edit="${a.id}">Editar</button><button class="btn danger" data-del="${a.id}">Borrar</button></div>`;
+  h+=`<div class="grid"><button class="btn wa" data-wa="${a.id}">WhatsApp</button><button class="btn" data-pdf="${a.id}">PDF</button><button class="btn" data-edit="${a.id}">Editar</button>${esAdmin()||a.usuario===S.set.usrId?`<button class="btn danger" data-del="${a.id}">Borrar</button>`:""}</div>`;
   return h;
 }
 function detLeche(a){
@@ -644,12 +698,13 @@ function vAjustes(){
         h+= L.length ? L.map(x=>`<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="text" value="${esc(x.nombre)}" data-rencorr="${esc(c.id)}|${x.id}"><button class="btn sm danger" data-rmcorr="${esc(c.id)}|${x.id}">Quitar</button></div>`).join("") : `<p class="small muted" style="margin:2px 0">Ninguno.</p>`; });
       h+=`<div style="display:flex;gap:6px;margin-top:10px"><input type="text" id="cn-${esc(c.id)}" placeholder="Nuevo corral (ej. Rodeo 1)"><select id="ct-${esc(c.id)}" style="max-width:150px">${TIPOS_CORRAL.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select><button class="btn sm" data-addcorr="${esc(c.id)}">+</button></div>
         <div style="display:flex;gap:8px;margin-top:14px"><input type="text" id="rn-${esc(c.id)}" value="${esc(c.nombre)}"><button class="btn sm" data-rencampo="${esc(c.id)}">Renombrar</button></div>
-        <button class="btn danger block" style="margin-top:10px" data-delcampo="${esc(c.id)}">Borrar campo</button>`;
+        ${esAdmin()?`<button class="btn danger block" style="margin-top:10px" data-delcampo="${esc(c.id)}">Borrar campo</button>`:""}`;
     }
     h+=`</div>`;
   });
+  if(esAdmin()) h+=`<h2>Usuarios</h2>`+vUsuarios();
   const link=location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"");
-  h+=`<h2>Ajustes</h2><div class="card">${fld("Tu nombre (aparece como “Realizó”)",`<input type="text" id="aj-auditor" value="${esc(S.set.auditor)}">`)}
+  h+=`<h2>Ajustes</h2><div class="card"><p class="small" style="margin:0 0 10px">${esAdmin()?`<span class="chip ok">Administrador</span> Habilitás y deshabilitás usuarios.`:`<span class="chip">Usuario</span> ${esc(S.set.nombre)}`}</p>${fld("Tu nombre (aparece como “Realizó”)",`<input type="text" id="aj-auditor" value="${esc(S.set.auditor)}">`)}
     ${fld("Código del campo / equipo",`<input type="text" id="aj-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,"El mismo código de la app de cría sirve acá.")}
     <details><summary>Servidor</summary>${fld("Dirección del servidor",`<input type="url" id="aj-api" value="${esc(S.set.api)}" placeholder="https://script.google.com/macros/s/…/exec">`)}</details>
     <button class="btn solid block" data-guardaraj="1">Guardar ajustes</button>
@@ -791,6 +846,15 @@ document.addEventListener("click", e=>{
   if(d.delcampo){ if(!armar(b,"¿Borrar el campo? Tocá de nuevo")) return; put({...campoDe(d.delcampo), borrado:true}); if(S.campo===d.delcampo) S.campo=""; render(); toast("Campo borrado"); return; }
   if(d.guardaraj){ S.set.auditor=$("#aj-auditor").value.trim(); const cod=$("#aj-codigo").value.trim().toUpperCase(); if(cod!==S.set.codigo){ S.set.codigo=cod; } const api=$("#aj-api").value.trim(); if(api) S.set.api=api; persist(); toast("Ajustes guardados"); sync(); rerender(); return; }
   if(d.instalar){ instalar(); return; }
+  if(d.sudatos){ const n=$("#su-nombre").value.trim(), cel=$("#su-cel").value.trim(), cod=$("#su-codigo").value.trim().toUpperCase();
+    if(!n){ toast("Poné tu nombre"); return; } if(!cod){ toast("Falta el código"); return; }
+    S.set.nombre=n; S.set.celular=cel; if(!S.set.auditor) S.set.auditor=n; if(cod!==S.set.codigo){ S.set.codigo=cod; S.validado=false; }
+    persist(); render(); sync(); return; }
+  if(d.reintentar){ sync(); toast("Conectando…"); return; }
+  if(d.usract){ const u=S.R[d.usract]; if(!u) return; const on=u.activo===true&&!u.pend;
+    if(on && !armar(b,"Tocá de nuevo para deshabilitar")) return;
+    const nu={...u, activo:!on}; delete nu.pend; put(nu); toast(`${u.nombre||"Usuario"}: ${on?"deshabilitado":"habilitado"}`); rerender(); return; }
+  if(d.usrdel){ if(!armar(b,"¿Quitar?")) return; put({...S.R[d.usrdel], borrado:true, activo:false}); rerender(); return; }
   if(d.instno){ INST.oculto=true; try{ localStorage.setItem("au-inst-no","1"); }catch(_){} toast("La podés instalar después desde Campos"); render(); return; }
   if(d.walink){ abrirWA("Auditoría Campo · APSAVET. Abrí el link en Chrome (o Safari) y tocá Instalar; funciona sin señal:\n"+location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"")); return; }
   if(d.subirtodo){ if(!armar(b,"Tocá de nuevo para subir todo")) return; Object.keys(S.R).forEach(id=>S.outbox[id]=true); persist(); sync(); toast("Subiendo todo…"); return; }
@@ -810,11 +874,12 @@ document.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id==="n
 (async function init(){
   await store.open();
   S.R=await store.get("R")||{}; S.outbox=await store.get("outbox")||{}; S.lastSync=await store.get("lastSync")||0; S.drafts=await store.get("drafts")||{};
-  S.set={...S.set, ...(await store.get("set")||{})}; const ui=await store.get("ui")||{}; S.campo=ui.campo||"";
+  S.set={...S.set, ...(await store.get("set")||{})}; if(!S.set.usrId) S.set.usrId=uid(); const ui=await store.get("ui")||{}; S.campo=ui.campo||"";
   const qs=new URLSearchParams(location.search);
   if(qs.get("api")) S.set.api=qs.get("api");
   if(qs.get("codigo")) S.set.codigo=qs.get("codigo").trim().toUpperCase();
   if(qs.get("estab")) S.set.estab=qs.get("estab");
+  if(S.set.nombre && !S.set.auditor) S.set.auditor=S.set.nombre;
   if(!S.set.api && API_DEFAULT) S.set.api=API_DEFAULT;
   if(S.campo && !campoDe(S.campo)) S.campo="";
   if(!S.campo && campos().length===1) S.campo=campos()[0].id;
