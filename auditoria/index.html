@@ -173,7 +173,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0
 // Cuando esté implementado, poner acá su dirección /exec. También se puede pasar en el link: ?api=...
 const API_DEFAULT = "https://script.google.com/macros/s/AKfycby-Qjyg16sgTNJ_gnSPITQj91SR6g9NxsDKPv1QoK5ELbQxC5eE9RsgUufhtCLIZVl-/exec";   // planilla "Auditoría Campo – servidor" (11/12/2026)
 const API_CRIA = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
-const APP_VER = "au-v6";
+const APP_VER = "au-v7";
 const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario", T_ADM = "ac-admin";   // tipos propios: la app de cría no los muestra
 
 /* ---- corrales / grupos que se cargan por campo ---- */
@@ -392,9 +392,16 @@ function hojasPanel(u){
     <div class="chips" style="margin:6px 0"><button class="chip ${!H?"ok":""}" data-usrtodas="${esc(u.id)}">Todas</button><button class="chip" data-usrninguna="${esc(u.id)}">Ninguna</button></div>
     <div class="chips">${HOJAS_ACC().map(([k,l])=>`<button class="chip ${!H||H.includes(k)?"ok":""}" data-usrhoja="${esc(u.id)}|${k}">${!H||H.includes(k)?"✓ ":""}${esc(l)}</button>`).join("")}</div></details>`;
 }
+/* 11/12/2026: el administrador tiene a mano el link para invitar usuarios (copiar o mandar por WhatsApp) */
+function vInvitar(){
+  const l=linkApp();
+  return `<div class="card"><div class="lbl">Invitar a un usuario</div><p class="small muted" style="margin:6px 0">Este es el link para compartir. La persona lo abre, toca Instalar, pone su nombre y su celular, y te aparece abajo en "Esperando" para que la habilites.</p>
+    <p class="small" style="word-break:break-all;background:#F3F6F4;border-radius:8px;padding:8px 10px;margin:0 0 8px"><b>${esc(l)}</b></p>
+    <div class="grid"><button class="btn solid" data-copylink="1">Copiar link</button><button class="btn wa" data-walink="1">Mandar por WhatsApp</button></div></div>`;
+}
 function vUsuarios(){
   const U=usuarios();
-  return `<div class="card"><div class="lbl">Usuarios</div><p class="small muted" style="margin:6px 0">Cada celular que entra con el link queda anotado acá. No puede usar la app hasta que lo habilitás. Si lo deshabilitás, se bloquea la próxima vez que se conecta.</p>
+  return vInvitar()+`<div class="card"><div class="lbl">Usuarios</div><p class="small muted" style="margin:6px 0">Cada celular que entra con el link queda anotado acá. No puede usar la app hasta que lo habilitás. Si lo deshabilitás, se bloquea la próxima vez que se conecta.</p>
     ${U.length?U.map(u=>{ const on=u.activo===true&&!u.pend;
       return `<div class="kblock"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">${esc(u.nombre||"Sin nombre")}</b><span class="chip ${u.pend?"warn":on?"ok":"bad"}">${u.pend?"Esperando":on?"Habilitado":"Deshabilitado"}</span>${S.outbox[u.id]?`<span class="chip">sin subir</span>`:""}</div>
         <div class="small muted" style="margin:4px 0 8px">${u.celular?"Cel. "+esc(u.celular)+" · ":""}${esc(u.equipo||"")}${u.alta?" · alta "+fmtD(u.alta):""}${u.ultima?" · última vez "+fmtD(u.ultima):""}</div>
@@ -746,6 +753,7 @@ function vAjustes(){
   return h;
 }
 
+function copiaVieja(t){ try{ const x=document.createElement("textarea"); x.value=t; x.setAttribute("readonly",""); x.style.position="fixed"; x.style.opacity="0"; document.body.appendChild(x); x.select(); const r=document.execCommand("copy"); x.remove(); return r; }catch(_){ return false; } }
 /* ====================== instalar en el celular (igual que la app de cría) ====================== */
 const INST = { evento:null, oculto:false };
 try{ INST.oculto = localStorage.getItem("au-inst-no")==="1"; }catch(_){}
@@ -898,6 +906,9 @@ document.addEventListener("click", e=>{
     const nu={...u}; if(H===undefined) delete nu.hojas; else nu.hojas=H; put(nu); rerender(); return; }
   if(d.usrdel){ if(!armar(b,"¿Quitar?")) return; put({...S.R[d.usrdel], borrado:true, activo:false}); rerender(); return; }
   if(d.instno){ INST.oculto=true; try{ localStorage.setItem("au-inst-no","1"); }catch(_){} toast("La podés instalar después desde Campos"); render(); return; }
+  if(d.copylink){ const l=linkApp(); const ok=()=>toast("Link copiado: pegalo donde quieras");
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(l).then(ok,()=>copiaVieja(l)?ok():toast("No se pudo copiar: mantené apretado el link y copialo"));
+    else if(copiaVieja(l)) ok(); else toast("No se pudo copiar: mantené apretado el link y copialo"); return; }
   if(d.walink){ abrirWA("Auditoría Campo · APSAVET. Abrí el link en Chrome (o Safari) y tocá Instalar; funciona sin señal:\n"+linkApp()); return; }
   if(d.subirtodo){ if(!armar(b,"Tocá de nuevo para subir todo")) return; Object.keys(S.R).forEach(id=>S.outbox[id]=true); persist(); sync(); toast("Subiendo todo…"); return; }
 });
