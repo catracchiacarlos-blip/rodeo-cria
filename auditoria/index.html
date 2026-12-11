@@ -169,9 +169,11 @@ details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0
 "use strict";
 
 /* ====================== configuración ====================== */
-// Mismo servidor y mismo método que la app de cría (Apps Script /exec). Se puede pasar en el link: ?api=...
-const API_DEFAULT = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
-const APP_VER = "au-v4";
+// 11/12/2026: app independiente de la de cría, con su propio servidor (Apps Script en una planilla de Carlos) y su propio código.
+// Cuando esté implementado, poner acá su dirección /exec. También se puede pasar en el link: ?api=...
+const API_DEFAULT = "";
+const API_CRIA = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
+const APP_VER = "au-v5";
 const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario", T_ADM = "ac-admin";   // tipos propios: la app de cría no los muestra
 
 /* ---- corrales / grupos que se cargan por campo ---- */
@@ -372,7 +374,8 @@ function acceso(){
   return "ok";
 }
 function vAcceso(a){
-  if(a==="datos") return `<div class="card"><h2 style="margin-top:0">Bienvenido a Auditoría Campo</h2><p class="small muted">Poné tu nombre y tu celular. El asesor de APSAVET te habilita y después ya podés cargar.</p>
+  if(a==="datos") return `<div class="card"><h2 style="margin-top:0">Bienvenido a Auditoría Campo</h2>
+    ${!S.set.api?fld("Dirección del servidor",`<input type="url" id="su-api" placeholder="https://script.google.com/macros/s/…/exec">`,"Viene cargada si entraste con el link completo."):""}<p class="small muted">Poné tu nombre y tu celular. El asesor de APSAVET te habilita y después ya podés cargar.</p>
     ${fld("Tu nombre",`<input type="text" id="su-nombre" value="${esc(S.set.nombre)}" autocomplete="name">`)}${fld("Tu celular",`<input type="text" inputmode="tel" id="su-cel" value="${esc(S.set.celular)}">`)}
     ${fld("Código",`<input type="text" id="su-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,S.set.codigo?"Ya viene cargado con el link.":"Te lo pasa el asesor.")}
     <button class="btn solid block" data-sudatos="1">Entrar</button>${S.set.codigo?vAdmLogin():""}</div>`;
@@ -729,11 +732,11 @@ function vAjustes(){
     h+=`</div>`;
   });
   if(esAdmin()) h+=`<h2>Usuarios</h2>`+vUsuarios();
-  const link=location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"");
+  const link=linkApp();
   h+=`<h2>Ajustes</h2><div class="card"><p class="small" style="margin:0 0 10px">${esAdmin()?`<span class="chip ok">Administrador</span> Habilitás y deshabilitás usuarios.`:`<span class="chip">Usuario de campo</span> ${esc(S.set.nombre)}`}</p>
     ${esAdmin()&&S.set.rol!=="admin"?`<details><summary>Clave de administrador</summary><div style="margin-top:8px">${fld("Clave nueva",`<input type="password" id="adm-clave" autocomplete="new-password">`)}${fld("Repetí la clave",`<input type="password" id="adm-clave2" autocomplete="new-password">`)}<button class="btn block" data-admcrear="1">Cambiar clave</button><button class="btn danger block" style="margin-top:8px" data-admsalir="1">Salir del modo administrador en este celular</button></div></details>`:""}
     ${!esAdmin()&&S.set.nombre?vAdmLogin():""}${fld("Tu nombre (aparece como “Realizó”)",`<input type="text" id="aj-auditor" value="${esc(S.set.auditor)}">`)}
-    ${fld("Código del campo / equipo",`<input type="text" id="aj-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,"El mismo código de la app de cría sirve acá.")}
+    ${fld("Código del campo / equipo",`<input type="text" id="aj-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,"El código del equipo (el del servidor de auditoría).")}
     <details><summary>Servidor</summary>${fld("Dirección del servidor",`<input type="url" id="aj-api" value="${esc(S.set.api)}" placeholder="https://script.google.com/macros/s/…/exec">`)}</details>
     <button class="btn solid block" data-guardaraj="1">Guardar ajustes</button>
     ${S.syncErr?`<p class="small bad-t">${esc(S.syncErr)}</p>`:""}</div>
@@ -766,6 +769,7 @@ function bannerInstalar(){
 }
 async function instalar(){ if(!INST.evento) return; INST.evento.prompt(); try{ await INST.evento.userChoice; }catch(_){} INST.evento=null; render(); }
 
+const linkApp = () => { const q=new URLSearchParams(); if(S.set.codigo) q.set("codigo",S.set.codigo); if(S.set.api && S.set.api!==API_DEFAULT) q.set("api",S.set.api); const t=q.toString(); return location.href.split("?")[0].split("#")[0]+(t?"?"+t:""); };
 /* ====================== textos para compartir y PDF ====================== */
 function textoWA(a){
   const A=AUD[a.aud], p=puntajeAud(a), hall=hallazgos(a);
@@ -874,8 +878,9 @@ document.addEventListener("click", e=>{
   if(d.delcampo){ if(!armar(b,"¿Borrar el campo? Tocá de nuevo")) return; put({...campoDe(d.delcampo), borrado:true}); if(S.campo===d.delcampo) S.campo=""; render(); toast("Campo borrado"); return; }
   if(d.guardaraj){ S.set.auditor=$("#aj-auditor").value.trim(); const cod=$("#aj-codigo").value.trim().toUpperCase(); if(cod!==S.set.codigo){ S.set.codigo=cod; } const api=$("#aj-api").value.trim(); if(api) S.set.api=api; persist(); toast("Ajustes guardados"); sync(); rerender(); return; }
   if(d.instalar){ instalar(); return; }
-  if(d.sudatos){ const n=$("#su-nombre").value.trim(), cel=$("#su-cel").value.trim(), cod=$("#su-codigo").value.trim().toUpperCase();
-    if(!n){ toast("Poné tu nombre"); return; } if(!cod){ toast("Falta el código"); return; }
+  if(d.sudatos){ if($("#su-api")&&$("#su-api").value.trim()) S.set.api=$("#su-api").value.trim();
+    const n=$("#su-nombre").value.trim(), cel=$("#su-cel").value.trim(), cod=$("#su-codigo").value.trim().toUpperCase();
+    if(!S.set.api){ toast("Falta la dirección del servidor"); return; } if(!n){ toast("Poné tu nombre"); return; } if(!cod){ toast("Falta el código"); return; }
     S.set.nombre=n; S.set.celular=cel; if(!S.set.auditor) S.set.auditor=n; if(cod!==S.set.codigo){ S.set.codigo=cod; S.validado=false; }
     persist(); render(); sync(); return; }
   if(d.reintentar){ sync(); toast("Conectando…"); return; }
@@ -893,7 +898,7 @@ document.addEventListener("click", e=>{
     const nu={...u}; if(H===undefined) delete nu.hojas; else nu.hojas=H; put(nu); rerender(); return; }
   if(d.usrdel){ if(!armar(b,"¿Quitar?")) return; put({...S.R[d.usrdel], borrado:true, activo:false}); rerender(); return; }
   if(d.instno){ INST.oculto=true; try{ localStorage.setItem("au-inst-no","1"); }catch(_){} toast("La podés instalar después desde Campos"); render(); return; }
-  if(d.walink){ abrirWA("Auditoría Campo · APSAVET. Abrí el link en Chrome (o Safari) y tocá Instalar; funciona sin señal:\n"+location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"")); return; }
+  if(d.walink){ abrirWA("Auditoría Campo · APSAVET. Abrí el link en Chrome (o Safari) y tocá Instalar; funciona sin señal:\n"+linkApp()); return; }
   if(d.subirtodo){ if(!armar(b,"Tocá de nuevo para subir todo")) return; Object.keys(S.R).forEach(id=>S.outbox[id]=true); persist(); sync(); toast("Subiendo todo…"); return; }
 });
 document.addEventListener("input", e=>{
@@ -917,6 +922,7 @@ document.addEventListener("keydown", e=>{ if(e.key==="Enter" && e.target.id==="n
   if(qs.get("codigo")) S.set.codigo=qs.get("codigo").trim().toUpperCase();
   if(qs.get("estab")) S.set.estab=qs.get("estab");
   if(S.set.nombre && !S.set.auditor) S.set.auditor=S.set.nombre;
+  if(S.set.api===API_CRIA){ S.set.api=""; S.set.codigoSync=""; S.lastSync=0; }
   if(!S.set.api && API_DEFAULT) S.set.api=API_DEFAULT;
   if(S.campo && !campoDe(S.campo)) S.campo="";
   if(!S.campo && campos().length===1) S.campo=campos()[0].id;
