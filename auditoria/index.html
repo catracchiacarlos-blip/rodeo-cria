@@ -171,8 +171,8 @@ details summary{cursor:pointer;font-weight:600;color:var(--brand2);padding:6px 0
 /* ====================== configuración ====================== */
 // Mismo servidor y mismo método que la app de cría (Apps Script /exec). Se puede pasar en el link: ?api=...
 const API_DEFAULT = "https://script.google.com/macros/s/AKfycbwf5wg1hXDu_sKGDq52Z4w3L8AZQvkKbsZ8qCnUTbwFj2zCo1jmhZuMSp9CZZGerYZ8Pw/exec";
-const APP_VER = "au-v3";
-const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario";   // tipos propios: la app de cría no los muestra
+const APP_VER = "au-v4";
+const T_CAMPO = "ac-campo", T_AUD = "ac-auditoria", T_USR = "ac-usuario", T_ADM = "ac-admin";   // tipos propios: la app de cría no los muestra
 
 /* ---- corrales / grupos que se cargan por campo ---- */
 const TIPOS_CORRAL = [["ordene","Rodeo en ordeñe"],["seca","Secas"],["preparto","Preparto"],["fresca","Frescas / posparto"]];
@@ -332,7 +332,22 @@ function scoreCat(x, rango){
    El administrador es quien entra con el código de administrador (el servidor le devuelve rol "admin").
    Cualquier otro celular que entra con el link queda anotado con su nombre y celular y no puede usar la app
    hasta que el administrador lo habilita. Si lo deshabilita, la próxima vez que esa app se conecta queda bloqueada. */
-const esAdmin = () => S.set.rol==="admin";
+/* hojas por usuario (pedido de Carlos, 11/12/2026): el administrador marca con un toque qué auditorías ve cada usuario.
+   Sin lista = todas. "resumen" = pestaña Resumen. */
+const HOJAS_ACC = () => [...AUDS.map(A=>[A.id,A.n]), ["resumen","Resumen del campo"]];
+const hojasUsr = () => { if(esAdmin()) return null; const u=usrRec(); return u&&Array.isArray(u.hojas)?u.hojas:null; };
+const puedeHoja = k => { const H=hojasUsr(); return !H || H.includes(k); };
+const audsOk = () => AUDS.filter(A=>puedeHoja(A.id));
+/* 11/12/2026: dos perfiles con el mismo código. Todos entran con el mismo código y trabajan en todos los campos;
+   el administrador (Carlos) se identifica con su clave de administrador en el celular. */
+const admRec = () => { const r=S.R[T_ADM]; return r&&!r.borrado?r:null; };
+const esAdmin = () => S.set.rol==="admin" || (!!S.set.admHash && !!admRec() && admRec().hash===S.set.admHash);
+async function hashClave(c){ const d=new TextEncoder().encode("apsavet-auditoria|"+String(c).trim());
+  const h=await crypto.subtle.digest("SHA-256",d); return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+function vAdmLogin(){
+  if(!admRec()) return S.validado ? `<details style="margin-top:14px;text-align:left"><summary>Soy el administrador: crear clave</summary><div style="margin-top:8px"><p class="small muted">Todavía no hay administrador. Creá tu clave (mínimo 4 caracteres); con ella entrás como administrador en cualquier celular.</p>${fld("Clave",`<input type="password" id="adm-clave" autocomplete="new-password">`)}${fld("Repetí la clave",`<input type="password" id="adm-clave2" autocomplete="new-password">`)}<button class="btn solid block" data-admcrear="1">Crear y entrar como administrador</button></div></details>` : "";
+  return `<details style="margin-top:14px;text-align:left"><summary>Soy el administrador</summary><div style="margin-top:8px">${fld("Clave de administrador",`<input type="password" id="adm-clave" autocomplete="current-password">`)}<button class="btn solid block" data-admlogin="1">Entrar como administrador</button></div></details>`;
+}
 const usrRecId = () => "acu-"+S.set.usrId;
 const usrRec = () => S.R[usrRecId()];
 const usuarios = () => Object.values(S.R).filter(r=>r.tipo===T_USR && !r.borrado).sort((a,b)=>(!!b.pend)-(!!a.pend) || (a.activo===false)-(b.activo===false) || String(a.nombre).localeCompare(String(b.nombre),"es"));
@@ -360,13 +375,19 @@ function vAcceso(a){
   if(a==="datos") return `<div class="card"><h2 style="margin-top:0">Bienvenido a Auditoría Campo</h2><p class="small muted">Poné tu nombre y tu celular. El asesor de APSAVET te habilita y después ya podés cargar.</p>
     ${fld("Tu nombre",`<input type="text" id="su-nombre" value="${esc(S.set.nombre)}" autocomplete="name">`)}${fld("Tu celular",`<input type="text" inputmode="tel" id="su-cel" value="${esc(S.set.celular)}">`)}
     ${fld("Código",`<input type="text" id="su-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,S.set.codigo?"Ya viene cargado con el link.":"Te lo pasa el asesor.")}
-    <button class="btn solid block" data-sudatos="1">Entrar</button></div>`;
+    <button class="btn solid block" data-sudatos="1">Entrar</button>${S.set.codigo?vAdmLogin():""}</div>`;
   const msg = a==="validar" ? [`Falta conectarse una vez`,`Para entrar la primera vez el celular necesita señal. Apenas se conecte, quedás anotado y el asesor te habilita.`]
     : a==="pend" ? [`Esperando autorización`,`${esc(S.set.nombre)}: ya quedaste anotado. Falta que el asesor te habilite; cuando lo haga, la app se abre sola.`]
     : [`Usuario deshabilitado`,`${esc(S.set.nombre)}: tu acceso está deshabilitado. Pedile al asesor que te vuelva a habilitar.${Object.keys(S.outbox).length?" Lo que habías cargado sigue guardado y se sube cuando haya señal.":""}`];
   return `<div class="card" style="text-align:center;padding:28px 18px"><h2 style="margin-top:0">${msg[0]}</h2><p class="muted">${msg[1]}</p>
     ${S.syncErr?`<p class="small bad-t">${esc(S.syncErr)}</p>`:""}<button class="btn solid" data-reintentar="1">Reintentar</button>
-    <details style="margin-top:14px;text-align:left"><summary>Cambiar mi nombre o el código</summary><div style="margin-top:8px">${fld("Tu nombre",`<input type="text" id="su-nombre" value="${esc(S.set.nombre)}">`)}${fld("Tu celular",`<input type="text" inputmode="tel" id="su-cel" value="${esc(S.set.celular)}">`)}${fld("Código",`<input type="text" id="su-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters">`)}<button class="btn block" data-sudatos="1">Guardar</button></div></details></div>`;
+    <details style="margin-top:14px;text-align:left"><summary>Cambiar mi nombre o el código</summary><div style="margin-top:8px">${fld("Tu nombre",`<input type="text" id="su-nombre" value="${esc(S.set.nombre)}">`)}${fld("Tu celular",`<input type="text" inputmode="tel" id="su-cel" value="${esc(S.set.celular)}">`)}${fld("Código",`<input type="text" id="su-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters">`)}<button class="btn block" data-sudatos="1">Guardar</button></div></details>${vAdmLogin()}</div>`;
+}
+function hojasPanel(u){
+  const H=Array.isArray(u.hojas)?u.hojas:null, n=H?H.length:HOJAS_ACC().length;
+  return `<details style="margin:0 0 8px" ${S.hojasOpen===u.id?"open":""} data-hojasdet="${esc(u.id)}"><summary class="small">${!H?"Ve todas las hojas":n?`Ve ${n} hoja${n>1?"s":""}`:"<b>No ve ninguna hoja</b>"} · tocá para elegir</summary>
+    <div class="chips" style="margin:6px 0"><button class="chip ${!H?"ok":""}" data-usrtodas="${esc(u.id)}">Todas</button><button class="chip" data-usrninguna="${esc(u.id)}">Ninguna</button></div>
+    <div class="chips">${HOJAS_ACC().map(([k,l])=>`<button class="chip ${!H||H.includes(k)?"ok":""}" data-usrhoja="${esc(u.id)}|${k}">${!H||H.includes(k)?"✓ ":""}${esc(l)}</button>`).join("")}</div></details>`;
 }
 function vUsuarios(){
   const U=usuarios();
@@ -374,8 +395,10 @@ function vUsuarios(){
     ${U.length?U.map(u=>{ const on=u.activo===true&&!u.pend;
       return `<div class="kblock"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">${esc(u.nombre||"Sin nombre")}</b><span class="chip ${u.pend?"warn":on?"ok":"bad"}">${u.pend?"Esperando":on?"Habilitado":"Deshabilitado"}</span>${S.outbox[u.id]?`<span class="chip">sin subir</span>`:""}</div>
         <div class="small muted" style="margin:4px 0 8px">${u.celular?"Cel. "+esc(u.celular)+" · ":""}${esc(u.equipo||"")}${u.alta?" · alta "+fmtD(u.alta):""}${u.ultima?" · última vez "+fmtD(u.ultima):""}</div>
+        ${on?hojasPanel(u):""}
         <div style="display:flex;gap:8px"><button class="btn ${on?"":"solid"}" style="flex:1" data-usract="${esc(u.id)}">${on?"Deshabilitar":"Habilitar"}</button><button class="btn danger sm" data-usrdel="${esc(u.id)}">Quitar</button></div></div>`; }).join("")
-      :`<p class="muted">Todavía no entró nadie con el link.</p>`}</div>`;
+      :`<p class="muted">Todavía no entró nadie con el link.</p>`}
+    <p class="small muted">Todos entran con el mismo link y el mismo código, y trabajan en todos los campos. Solo vos, con tu clave, sos administrador.</p></div>`;
 }
 
 /* ====================== sincronización (mismo protocolo que la app de cría) ====================== */
@@ -394,7 +417,7 @@ async function sync(){
     if(!j.ok) throw new Error(j.error||"error");
     if(j.rol) S.set.rol=j.rol;
     if(j.estab) S.set.estab=j.estab;
-    (j.registros||[]).forEach(rec=>{ if(rec.tipo!==T_CAMPO && rec.tipo!==T_AUD && rec.tipo!==T_USR) return; if(!S.outbox[rec.id]) S.R[rec.id]=rec; });
+    (j.registros||[]).forEach(rec=>{ if(![T_CAMPO,T_AUD,T_USR,T_ADM].includes(rec.tipo)) return; if(!S.outbox[rec.id]) S.R[rec.id]=rec; });
     S.lastSync=j.ahora; S.set.codigoSync=S.set.codigo;
     const ids=Object.keys(S.outbox);
     for(let i=0;i<ids.length;i+=100){
@@ -445,6 +468,8 @@ function render(){
   const m=$("#app"); $("#savebar").innerHTML="";
   const ac=acceso(); $("#tabs").hidden = ac!=="ok";
   if(ac!=="ok"){ S.form=null; m.innerHTML=vAcceso(ac); renderSync(); return; }
+  const rb=document.querySelector('#tabs [data-tab=resumen]'); rb.hidden=!puedeHoja("resumen"); if(rb.hidden&&S.tab==="resumen") S.tab="auditar";
+  if(S.form && !puedeHoja(S.form.aud)) S.form=null;
   if(S.tab==="auditar") m.innerHTML = S.form ? vForm() : vInicio();
   else if(S.tab==="resumen") m.innerHTML = vResumen();
   else if(S.tab==="historial") m.innerHTML = S.detalle ? vDetalle() : vHistorial();
@@ -463,14 +488,15 @@ function vInicio(){
   let h=bannerInstalar()+`<h1>Nueva auditoría</h1>`;
   if(esAdmin()&&usrPendientes().length){ const n=usrPendientes().length; h+=`<div class="banner"><b>${n} usuario${n>1?"s":""} esperando autorización.</b> <button class="chip" data-tab="ajustes">Ver usuarios</button></div>`; }
   if(!S.set.codigo && S.set.api) h+=`<div class="banner"><b>Falta el código.</b> La app funciona igual y guarda en el celular; sube todo cuando cargues el código en Campos → Servidor.</div>`;
-  const pend=Object.entries(S.drafts).filter(([,f])=>f&&campoDe(f.campoId));
+  const pend=Object.entries(S.drafts).filter(([,f])=>f&&campoDe(f.campoId)&&puedeHoja(f.aud));
   if(pend.length) h+=`<div class="card"><div class="lbl">Sin terminar</div><div class="list">${pend.map(([k,f])=>`<button class="item" data-resume="${esc(k)}"><span class="grow"><b>${esc(AUD[f.aud].n)}</b><span class="small muted">${esc(campoDe(f.campoId).nombre)} · ${fmtD(f.fecha)}${f.id?" · editando":""}</span></span>${pctBadge(puntaje(f.items,secciones(f.aud,f.corrales).flatMap(s=>itemsDe(s).map(x=>x[0]))).pct)}</button>`).join("")}</div></div>`;
   h+=selCampo();
   const c=campoDe(S.campo);
   if(!c) return h;
   h+=`<div class="card"><div class="row2">${fld("Fecha",`<input type="date" id="in-fecha" value="${esc(S.fecha||todayStr())}">`)}${fld("Realizó",`<input type="text" id="in-realizo" value="${esc(S.set.auditor||"")}" placeholder="Nombre">`)}</div>
     <p class="small muted" style="margin:-6px 0 0">Elegí qué auditoría vas a hacer en ${esc(c.nombre)}.</p></div><div class="grid">`;
-  AUDS.forEach(A=>{ const u=auditorias(c.id,A.id)[0]; const p=u?(A.score?null:puntajeAud(u).pct):null;
+  if(!audsOk().length) h+=`<div class="banner">Todavía no tenés hojas habilitadas. Pedile al administrador que te las habilite.</div>`;
+  audsOk().forEach(A=>{ const u=auditorias(c.id,A.id)[0]; const p=u?(A.score?null:puntajeAud(u).pct):null;
     h+=`<button class="big" data-aud="${A.id}"><b>${esc(A.n)}</b><span>${esc(A.d)}</span>${u?`<span class="chip ${pctCls(p)}">${fmtD(u.fecha)}${p!=null?" · "+pctTxt(p):""}</span>`:`<span class="chip">Sin hacer</span>`}</button>`; });
   return h+`</div>`;
 }
@@ -623,8 +649,8 @@ function detScore(a){
 /* ----- historial ----- */
 function vHistorial(){
   let h=`<h1>Historial</h1>`+filtroCampo(true);
-  h+=`<div class="subtabs"><button data-histtipo="" aria-current="${S.histTipo===""?"page":"false"}">Todas</button>${AUDS.map(A=>`<button data-histtipo="${A.id}" aria-current="${S.histTipo===A.id?"page":"false"}">${esc(A.n)}</button>`).join("")}</div>`;
-  const L=auditorias(S.campo||null, S.histTipo||null);
+  h+=`<div class="subtabs"><button data-histtipo="" aria-current="${S.histTipo===""?"page":"false"}">Todas</button>${audsOk().map(A=>`<button data-histtipo="${A.id}" aria-current="${S.histTipo===A.id?"page":"false"}">${esc(A.n)}</button>`).join("")}</div>`;
+  const L=auditorias(S.campo||null, S.histTipo||null).filter(a=>puedeHoja(a.aud));
   if(!L.length) return h+`<div class="card muted">Todavía no hay auditorías${S.campo?" en este campo":""}.</div>`;
   return h+`<div class="card list">${L.map(a=>{ const p=AUD[a.aud].score?null:puntajeAud(a);
     return `<button class="item" data-open="${a.id}">${p?pctBadge(p.pct):`<span class="pct">CC</span>`}<span class="grow"><b>${esc(AUD[a.aud].n)}</b><span class="small muted">${S.campo?"":esc(a.campo)+" · "}${fmtD(a.fecha)}${a.realizo?" · "+esc(a.realizo):""}${p&&p.m?` · ${p.m} mal`:""}${S.outbox[a.id]?" · sin subir":""}</span></span><span class="muted">›</span></button>`; }).join("")}</div>`;
@@ -641,7 +667,7 @@ function vResumen(){
   const todas=auditorias(c.id);
   if(!todas.length) return h+`<div class="card muted">Todavía no hay auditorías en ${esc(c.nombre)}.</div>`;
   // tablero: última de cada tipo
-  const ult=AUDS.map(A=>{ const L=auditorias(c.id,A.id); return {A, u:L[0], prev:L[1]}; }).filter(x=>x.u);
+  const ult=audsOk().map(A=>{ const L=auditorias(c.id,A.id); return {A, u:L[0], prev:L[1]}; }).filter(x=>x.u);
   const conP=ult.filter(x=>!x.A.score).map(x=>puntajeAud(x.u).pct).filter(p=>p!=null);
   const prom=conP.length?conP.reduce((a,b)=>a+b,0)/conP.length:null;
   const corr=ult.filter(x=>!x.A.score).flatMap(x=>{ const prevH=x.prev?new Set(hallazgos(x.prev).map(y=>y.k)):new Set(); return hallazgos(x.u).map(y=>({...y, A:x.A, rep:prevH.has(y.k)})); });
@@ -704,7 +730,9 @@ function vAjustes(){
   });
   if(esAdmin()) h+=`<h2>Usuarios</h2>`+vUsuarios();
   const link=location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"");
-  h+=`<h2>Ajustes</h2><div class="card"><p class="small" style="margin:0 0 10px">${esAdmin()?`<span class="chip ok">Administrador</span> Habilitás y deshabilitás usuarios.`:`<span class="chip">Usuario</span> ${esc(S.set.nombre)}`}</p>${fld("Tu nombre (aparece como “Realizó”)",`<input type="text" id="aj-auditor" value="${esc(S.set.auditor)}">`)}
+  h+=`<h2>Ajustes</h2><div class="card"><p class="small" style="margin:0 0 10px">${esAdmin()?`<span class="chip ok">Administrador</span> Habilitás y deshabilitás usuarios.`:`<span class="chip">Usuario de campo</span> ${esc(S.set.nombre)}`}</p>
+    ${esAdmin()&&S.set.rol!=="admin"?`<details><summary>Clave de administrador</summary><div style="margin-top:8px">${fld("Clave nueva",`<input type="password" id="adm-clave" autocomplete="new-password">`)}${fld("Repetí la clave",`<input type="password" id="adm-clave2" autocomplete="new-password">`)}<button class="btn block" data-admcrear="1">Cambiar clave</button><button class="btn danger block" style="margin-top:8px" data-admsalir="1">Salir del modo administrador en este celular</button></div></details>`:""}
+    ${!esAdmin()&&S.set.nombre?vAdmLogin():""}${fld("Tu nombre (aparece como “Realizó”)",`<input type="text" id="aj-auditor" value="${esc(S.set.auditor)}">`)}
     ${fld("Código del campo / equipo",`<input type="text" id="aj-codigo" value="${esc(S.set.codigo)}" autocapitalize="characters" autocomplete="off">`,"El mismo código de la app de cría sirve acá.")}
     <details><summary>Servidor</summary>${fld("Dirección del servidor",`<input type="url" id="aj-api" value="${esc(S.set.api)}" placeholder="https://script.google.com/macros/s/…/exec">`)}</details>
     <button class="btn solid block" data-guardaraj="1">Guardar ajustes</button>
@@ -851,9 +879,18 @@ document.addEventListener("click", e=>{
     S.set.nombre=n; S.set.celular=cel; if(!S.set.auditor) S.set.auditor=n; if(cod!==S.set.codigo){ S.set.codigo=cod; S.validado=false; }
     persist(); render(); sync(); return; }
   if(d.reintentar){ sync(); toast("Conectando…"); return; }
+  if(d.admlogin){ const c=$("#adm-clave").value; if(!c){ toast("Poné la clave"); return; } hashClave(c).then(h=>{ if(admRec()&&admRec().hash===h){ S.set.admHash=h; if(!S.set.nombre){ S.set.nombre="Administrador"; } persist(); S.tab="auditar"; render(); toast("Entraste como administrador"); } else toast("Clave incorrecta"); }); return; }
+  if(d.admcrear){ const c=$("#adm-clave").value, c2=$("#adm-clave2").value; if(String(c).trim().length<4){ toast("La clave tiene que tener al menos 4 caracteres"); return; } if(c!==c2){ toast("Las claves no coinciden"); return; }
+    if(admRec() && !esAdmin()){ toast("Ya hay un administrador"); return; }
+    hashClave(c).then(h=>{ put({clase:"config", tipo:T_ADM, id:T_ADM, hash:h}); S.set.admHash=h; if(!S.set.nombre) S.set.nombre="Administrador"; persist(); S.tab="auditar"; render(); toast(admRec()?"Clave de administrador guardada":"Listo"); }); return; }
+  if(d.admsalir){ if(!armar(b,"Tocá de nuevo para salir")) return; S.set.admHash=""; persist(); render(); toast("Saliste del modo administrador"); return; }
   if(d.usract){ const u=S.R[d.usract]; if(!u) return; const on=u.activo===true&&!u.pend;
     if(on && !armar(b,"Tocá de nuevo para deshabilitar")) return;
     const nu={...u, activo:!on}; delete nu.pend; put(nu); toast(`${u.nombre||"Usuario"}: ${on?"deshabilitado":"habilitado"}`); rerender(); return; }
+  if(d.usrhoja||d.usrtodas||d.usrninguna){ const id=d.usrhoja?d.usrhoja.split("|")[0]:(d.usrtodas||d.usrninguna), u=S.R[id]; if(!u) return; S.hojasOpen=id;
+    const todas=HOJAS_ACC().map(x=>x[0]); let H;
+    if(d.usrtodas) H=undefined; else if(d.usrninguna) H=[]; else { const k=d.usrhoja.split("|")[1]; H=Array.isArray(u.hojas)?u.hojas.slice():todas.slice(); H=H.includes(k)?H.filter(x=>x!==k):[...H,k]; if(H.length===todas.length) H=undefined; }
+    const nu={...u}; if(H===undefined) delete nu.hojas; else nu.hojas=H; put(nu); rerender(); return; }
   if(d.usrdel){ if(!armar(b,"¿Quitar?")) return; put({...S.R[d.usrdel], borrado:true, activo:false}); rerender(); return; }
   if(d.instno){ INST.oculto=true; try{ localStorage.setItem("au-inst-no","1"); }catch(_){} toast("La podés instalar después desde Campos"); render(); return; }
   if(d.walink){ abrirWA("Auditoría Campo · APSAVET. Abrí el link en Chrome (o Safari) y tocá Instalar; funciona sin señal:\n"+location.href.split("?")[0]+(S.set.codigo?"?codigo="+encodeURIComponent(S.set.codigo):"")); return; }
