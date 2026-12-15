@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v135";
+const APP_VER = "rc-v136";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -767,7 +767,10 @@ function nuevo(tipo, extra={}){
   /* revisión 08/12/2026: el lote que viene marcado es el último usado en ESTE tipo de registro (antes era el último de cualquier hoja:
      un tacto quedaba en el corral de la última compra sin que nadie lo eligiera) */
   const U=(S.set.ultLote||{})[tipo]||{};
-  const ids0=(U.loteIds&&U.loteIds.length?U.loteIds:(U.loteId?[U.loteId]:[])).filter(loteById), ids=LOTE_MULTI.has(tipo)?ids0:ids0.slice(0,1);
+  let ids0=(U.loteIds&&U.loteIds.length?U.loteIds:(U.loteId?[U.loteId]:[])).filter(loteById);
+  /* 15/12/2026: la recorrida de corrales arranca sin corrales marcados (antes venían los de la recorrida anterior y se sumaban: Los Ranqueles, 12/12) */
+  if(tipo==="lote" && ids0.length && ids0.every(id=>esCorral(loteById(id)))) ids0=[];
+  const ids=LOTE_MULTI.has(tipo)?ids0:ids0.slice(0,1);
   const lote0=ids.length?ids.map(id=>loteById(id).nombre).join(", "):(ids0.length||String(U.lote||"").includes(", ")?"":U.lote||"");
   const f={tipo, fecha:nowLocal(), potrero:U.potrero||"", lote:lote0, loteId:ids[0]||"", loteIds:ids, madreTipo:"visual", animalTipo:"visual", ...extra};
   if(tipo==="pedido"){ f.valor="normal"; f.resultado="pendiente"; }
@@ -1249,6 +1252,14 @@ function guardar(){
   if(!S.editId && r.tipo==="hacienda" && ENTRADAS.includes(r.mov)) pesoAlEntrar(r);
   let msgPes="";
   if(r.tipo==="pesada" && r.modoPes==="prom"){ if(S.editId){ const o=S.R[S.editId]; if(o&&o.pesoLoteAnt) r.pesoLoteAnt=o.pesoLoteAnt; } msgPes=pesoPromAlCorral(r); }
+  /* 15/12/2026: recorrida de varios corrales = un registro por corral, cada uno con su estado y su novedad */
+  const idsRec=fLoteIds(f);
+  if(!S.editId && r.tipo==="lote" && esRecFeed(f) && idsRec.length>1){
+    idsRec.forEach((id,i)=>{ const l=loteById(id), x={...r, id:i?uid():r.id, loteId:id, lote:l.nombre}; delete x.loteIds; put(x); });
+    vibrar(); toast(`Guardado: ${idsRec.length} corrales, uno por uno`);
+    S.set.ultLote={...(S.set.ultLote||{}), lote:{potrero:"",lote:"",loteId:"",loteIds:[]}}; persist();
+    S.f=null; S.view="home"; render(); return;
+  }
   put(r); vibrar();
   if(f.potrero) S.set.potrero=f.potrero; if(f.lote){ S.set.lote=f.lote; S.set.loteId=f.loteId||""; S.set.loteIds=LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[]); }
   S.set.ultLote={...(S.set.ultLote||{}), [f.tipo]:{potrero:f.potrero||"", lote:f.lote||"", loteId:f.loteId||"", loteIds:LOTE_MULTI.has(f.tipo)?fLoteIds(f):(f.loteId?[f.loteId]:[])}}; persist();
@@ -1436,7 +1447,7 @@ function renderHome(){
   // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
   if(S.tab==="rebano"){
     if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
-    return `${banners()}<h1>Resumen general</h1>${campoFiltro()}${modoFiltro()!=="feedlot"?filtroCampos():""}${actividadCard()}${recorridaCard()}${stockAlimCard()}${stockCard()}${novedadesCard()}`;
+    return `${banners()}<h1>Resumen general</h1>${campoFiltro()}${modoFiltro()!=="feedlot"?filtroCampos():""}${pendientesCard()}${actividadCard()}${recorridaCard()}${stockAlimCard()}${stockCard()}${novedadesCard()}`;
   }
   if(S.tab==="campo") return `${banners()}
     <h1>Campo</h1>
@@ -1450,7 +1461,7 @@ function renderHome(){
       <button class="big" data-new="pedido"><b>Pedidos${lk("campo","pedido")}</b><span>Lo que hace falta en el campo</span></button>
       ${campoModo()!=="feedlot"?`<button class="big wide" data-mover="1"><b>Mover animales de potrero${lk("manga","hacienda")}</b><span>Categoría, cabezas, de qué potrero a cuál</span></button>`:""}
     </div>
-    ${pedidosPend()}`;   /* 09/12/2026: se saca la parte "Hoy" de Campo */
+    ${pedidosPend()}${pendientesCard()}`;   /* 09/12/2026: se saca la parte "Hoy" de Campo */
   if(S.tab==="manga") return `${banners()}
     <h1>Manga</h1>
     ${campoFiltro()}
@@ -2254,13 +2265,85 @@ function actividadCard(){
       if(T.includes("_stk")&&nStk) fxStocks().filter(r=>(r.fecha||"")>=desde).forEach(r=>{ const tx=FX_STOCK.map(([k,l,u])=>{ const x=(r.insumos||{})[k]; return x&&x[u]!=null?`${l.split(" ")[0]} ${f1(x[u])} ${u}`:""; }).filter(Boolean).join(" · ");
         out.push([r.fecha||"",`<div class="item"><span class="grow"><b>Stock y MS</b><span class="small muted" style="display:block">${esc(tx||"—")}</span></span><span class="small muted">${fmtD(String(r.fecha||"").slice(0,10))}</span><button class="chip" data-tab="feedlot">Ver</button></div>`]); });
       return out.length?`<div class="list">${out.sort((a,b)=>b[0].localeCompare(a[0])).map(x=>x[1]).join("")}</div>`:""; })()}
-    <div class="list">${L.filter(e=>(S.actTipos||[]).includes(e.tipo)).slice(0,60).map(e=>{ let h=rowEv(e).replace(`>${fmtDT(e.fecha).slice(-5)}`,`>${fmtDT(e.fecha)}`);
+    ${(S.actTipos||[]).includes("lote")&&L.some(e=>e.tipo==="lote")?recorridasAgrupadas(L.filter(e=>e.tipo==="lote")):""}
+    <div class="list">${L.filter(e=>e.tipo!=="lote"&&(S.actTipos||[]).includes(e.tipo)).slice(0,60).map(e=>{ let h=rowEv(e).replace(`>${fmtDT(e.fecha).slice(-5)}`,`>${fmtDT(e.fecha)}`);
       if(e.tipo==="pedido"){ const ok=e.resultado==="hecho";   // estado del pedido bien visible (09/12/2026)
         h=h.replace(`<b>${TIPOS.pedido.n}`,`<b>${TIPOS.pedido.n} ${ok?'<span class="chip ok">Hecho</span>':'<span class="chip warn">Pendiente</span>'}${e.valor==="urgente"?' <span class="chip bad">Urgente</span>':""}`)
              .replace(`<button class="chip" data-edit="${e.id}">`,`${ok?"":`<button class="chip ok" data-pedhecho="${e.id}">Hecho</button>`}<button class="chip" data-edit="${e.id}">`); }
       return h; }).join("")}</div>${L.filter(e=>(S.actTipos||[]).includes(e.tipo)).length>60?`<p class="small muted">Se muestran los últimos 60. El detalle completo está en Oficina → Resumen.</p>`:""}`
     :`<p class="muted" style="margin:0">No se cargó nada en ${p[1].toLowerCase()}${modoFiltro()?" en "+(modoFiltro()==="feedlot"?"feedlot":"cría"):""}.${modoFiltro()?" Probá con Todo arriba.":""}</p>`}</div>`;
 }
+/* 15/12/2026 (pedido de Carlos): recorridas agrupadas por fecha y, dentro de cada fecha, corral por corral con todas sus novedades.
+   Vale también para las ya cargadas: un registro de varios corrales se abre en cada corral y lo repetido el mismo día se muestra una vez. */
+/* 15/12/2026 (pedido de Carlos): lo anotado en una recorrida (ej. "terraplenar bebida") queda pendiente hasta que alguien le pone Hecho; se cuentan los días.
+   Un registro viejo de varios corrales se marca corral por corral (hechoEn); uno de un solo corral usa hecho, como los pedidos. */
+const recAccion = e => e.tipo==="lote" && !e.auto && !!(String(e.obs||"").trim()||e.categoria);
+const recHecho = (e,c) => e.hecho ? {ts:e.hecho,por:e.hechoPor||""} : ((e.hechoEn||{})[c]||null);
+const firmaRec = e => [e.movimiento,e.estCorral,e.comederos,e.bebida,e.bosta,e.pastura,e.remanente,e.aguada,e.cabezas,e.categoria,norm(e.obs||"")].join("|");
+function marcarRec(ids,c,deshacer){
+  ids.forEach(id=>{ const r=S.R[id]; if(!r) return; const x={...r};
+    if(lugaresRec(r).length>1){ const h={...(r.hechoEn||{})}; if(deshacer) delete h[c]; else h[c]={ts:nowLocal(),por:S.set.operario||""}; x.hechoEn=h; }
+    else if(deshacer){ delete x.hecho; delete x.hechoPor; } else { x.hecho=nowLocal(); x.hechoPor=S.set.operario||""; }
+    put(x); }); }
+/* la misma tarea anotada otra vez en el mismo corral es la misma pendiente: cuenta desde la primera vez */
+const pendKey = e => norm(String(e.obs||"").trim()||e.categoria||"");
+const diasCal = s => { if(!s) return 0; const a=new Date(s.slice(0,10)+"T12:00"), b=new Date(todayStr()+"T12:00"); return Math.max(0,Math.round((b-a)/864e5)); };
+const pendTxt = n => n===0?"desde hoy":n===1?"1 día":`${n} días`;
+const pendCls = n => n>=7?"bad":n>=3?"warn":"";
+/* pendientes de las recorridas, corral por corral, el más viejo primero */
+function pendientesRec(){
+  const G={};
+  eventos().filter(e=>recAccion(e)&&enModo(e)).forEach(e=>lugaresRec(e).forEach(c=>{ if(recHecho(e,c)) return; const k=c+"§"+pendKey(e); (G[k]=G[k]||{c,E:[]}).E.push(e); }));
+  return Object.values(G).map(g=>{ g.E.sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")); g.e=g.E[0]; g.dias=diasCal(g.e.fecha); return g; })
+    .sort((a,b)=>b.dias-a.dias||a.c.localeCompare(b.c,"es",{numeric:true}));
+}
+function pendientesCard(){
+  const P=pendientesRec(); if(!P.length) return "";
+  return `<div class="card" id="pendientes"><h3 style="margin-top:0">Pendientes de las recorridas (${P.length})</h3>
+    <div class="list">${P.map(g=>`<div style="padding:8px 0;border-bottom:1px solid rgba(0,0,0,.08)"><b>${esc(g.c)}</b> · ${esc(String(g.e.obs||"").trim()||g.e.categoria)}
+      <span class="small muted" style="display:block">${g.e.obs&&g.e.categoria?esc(g.e.categoria)+" · ":""}Anotado el ${fmtD((g.e.fecha||"").slice(0,10))}${g.e.operario?" · "+esc(g.e.operario):""}${g.E.length>1?` · anotado ${g.E.length} veces`:""}</span>
+      <span style="display:flex;gap:8px;align-items:center;margin-top:6px"><span class="chip ${pendCls(g.dias)}" style="pointer-events:none">Pendiente ${pendTxt(g.dias)}</span>
+      <button class="chip ok" data-rechecho="${g.E.map(e=>e.id).join(",")}" data-recc="${esc(g.c)}">Hecho</button></span></div>`).join("")}</div></div>`;
+}
+function lugaresRec(e){ const Ls=loteIdsDe(e).map(loteById).filter(Boolean);
+  if(Ls.length) return Ls.map(l=>(esCorral(l)?(/^\d+$/.test(l.nombre)?"Corral ":""):"Lote ")+l.nombre);
+  if(e.lote) return String(e.lote).split(/\s*,\s*/).filter(Boolean).map(n=>(/^\d+$/.test(n)?"Corral ":"")+n);
+  return [e.potrero?"Potrero "+e.potrero:"Sin corral"]; }
+function partesRec(e){
+  const P=[], mv=({ingreso:"Entrada al potrero",egreso:"Salida del potrero",parcela:"Cambio de parcela"})[e.movimiento];
+  const cls=v=>/malo|sucio|liquida|líquida/i.test(v)?"bad":/regular|vacio|vacío|sobrante|blanda|dura|bajo/i.test(v)?"warn":"";
+  const chip=(l,v)=>`<span class="chip ${cls(v)}" style="pointer-events:none">${esc(l)} ${esc(v)}</span>`;
+  if(mv) P.push(chip(mv,(e.potrero?e.potrero:"")+(e.parcela?" · parcela "+e.parcela:"")));
+  if(e.estCorral) P.push(chip("Corral",e.estCorral));
+  if(e.comederos) P.push(chip("Comederos",{bueno:"bien",vacio:"vacíos",sobrante:"con sobrante",sucio:"sucios"}[e.comederos]||e.comederos));
+  if(e.bebida) P.push(chip("Bebida",e.bebida));
+  if(e.bosta) P.push(chip("Bosta",e.bosta));
+  if(e.pastura) P.push(chip("Pastura",e.pastura));
+  if(e.remanente) P.push(chip("Remanente",e.remanente));
+  if(e.aguada) P.push(chip("Aguada",e.aguada));
+  if(num(e.cabezas)) P.push(chip("Cabezas",f0(num(e.cabezas))));
+  return P; }
+function recorridasAgrupadas(L){
+  const dias={};
+  L.forEach(e=>{ const dia=(e.fecha||"").slice(0,10); lugaresRec(e).forEach(c=>{ ((dias[dia]=dias[dia]||{})[c]=dias[dia][c]||[]).push(e); }); });
+  const firma=firmaRec;
+  const PR=pendientesRec();
+  return Object.keys(dias).sort((a,b)=>b.localeCompare(a)).map(dia=>{
+    const C=dias[dia], ks=Object.keys(C).sort((a,b)=>a.localeCompare(b,"es",{numeric:true}));
+    return `<div style="margin:10px 0 4px;padding:6px 10px;border-radius:8px;background:var(--acc);color:#fff;font-weight:700">Recorrida del ${fmtD(dia)} <span style="font-weight:400;opacity:.85">· ${ks.length} ${ks.length===1?"corral":"corrales"}</span></div>
+    ${ks.map(c=>{ const vistos=new Set(), dup={}; C[c].forEach(e=>{ (dup[firma(e)]=dup[firma(e)]||[]).push(e.id); });
+      const E=C[c].sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).filter(e=>{ const k=firma(e); if(vistos.has(k)) return false; vistos.add(k); return true; });
+      const estado=e=>{ if(!recAccion(e)) return ""; const h=recHecho(e,c);
+        if(h) return `<button type="button" class="chip ok" data-recdes="${dup[firma(e)].join(",")}" data-recc="${esc(c)}" style="margin-top:4px">✓ Hecho ${fmtD(String(h.ts).slice(0,10))}${h.por?" · "+esc(h.por):""}</button>`;
+        const n=diasCal(PR.find(g=>g.c===c&&pendKey(g.e)===pendKey(e))?.e.fecha||e.fecha);
+        return `<span style="display:flex;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap"><span class="chip ${pendCls(n)}" style="pointer-events:none">Pendiente ${pendTxt(n)}</span><button type="button" class="chip ok" data-rechecho="${(PR.find(g=>g.c===c&&pendKey(g.e)===pendKey(e))?.E||[e]).map(x=>x.id).join(",")}" data-recc="${esc(c)}">Marcar hecho</button></span>`; };
+      return `<div class="card" style="margin:6px 0;padding:10px 12px"><b style="font-size:17px">${esc(c)}</b>
+        ${E.map(e=>{ const P=partesRec(e);
+          return `<div style="display:flex;gap:8px;align-items:flex-start;border-top:1px solid rgba(0,0,0,.08);margin-top:6px;padding-top:6px"><span class="grow">
+            ${e.categoria?`<b style="display:block">${esc(e.categoria)}</b>`:""}${e.obs?`<span style="display:block">${esc(e.obs)}</span>`:""}
+            ${P.length?`<span class="chips" style="margin-top:4px">${P.join("")}</span>`:""}${estado(e)}
+            <span class="small muted" style="display:block">${fmtDT(e.fecha).slice(-5)}${e.operario?" · "+esc(e.operario):""}${S.outbox[e.id]?' · <span class="chip warn">sin subir</span>':""}</span></span>
+            <button class="chip" data-edit="${e.id}">Editar</button></div>`; }).join("")}</div>`; }).join("")}`; }).join(""); }
 /* último stock de alimento (Stock y MS de Feedlot) en Resumen general, debajo de Actividad (09/12/2026) */
 function stockAlimCard(){
   if(modoFiltro()==="cria"||typeof fxStocks!=="function") return "";
@@ -2276,7 +2359,8 @@ function novedadesCard(){
   return `<div class="card" id="novedades"><h3 style="margin-top:0">Novedades</h3>
     ${chipsNov()}
     ${!verNov()?`<p class="small muted" style="margin:0">Tocá un período para ver las novedades.</p>`:L.length?`<p class="small muted" style="margin:0 0 6px">${L.length} novedad${L.length===1?"":"es"}: ${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`${esc(c)} ${n}`).join(" · ")}</p>
-    <div class="list">${L.slice(0,40).map(e=>`<div class="item"><span class="grow"><b>${esc(e.categoria||"Novedad")}${e.lote?` <span class="small muted">· ${esc(e.lote)}</span>`:""}</b>${e.obs?`<span class="small" style="display:block">${esc(e.obs)}</span>`:""}<span class="small muted" style="display:block">${fmtDT(e.fecha)}${e.potrero?" · potrero "+esc(e.potrero):""}${e.operario?" · "+esc(e.operario):""}</span></span><button class="chip" data-edit="${e.id}">Editar</button></div>`).join("")}</div>
+    ${recorridasAgrupadas(L.filter(e=>e.tipo==="lote").slice(0,40))}
+    <div class="list">${L.filter(e=>e.tipo!=="lote").slice(0,40).map(e=>`<div class="item"><span class="grow"><b>${esc(e.categoria||"Novedad")}${e.lote?` <span class="small muted">· ${esc(e.lote)}</span>`:""}</b>${e.obs?`<span class="small" style="display:block">${esc(e.obs)}</span>`:""}<span class="small muted" style="display:block">${fmtDT(e.fecha)}${e.potrero?" · potrero "+esc(e.potrero):""}${e.operario?" · "+esc(e.operario):""}</span></span><button class="chip" data-edit="${e.id}">Editar</button></div>`).join("")}</div>
     ${L.length>40?`<p class="small muted">Se muestran las últimas 40. El PDF las trae todas.</p>`:""}`:`<p class="muted" style="margin:0">Sin novedades en ${p[1].toLowerCase()}.</p>`}
     ${verNov()?btnsInf("nov"):""}</div>`;
 }
@@ -4103,6 +4187,8 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
     if(/Tipo$/.test(k)){ const el=$("#in-"+k.replace("Tipo","")); el&&el.focus(); }
     return;
   }
+  if(d.rechecho){ marcarRec(d.rechecho.split(","),d.recc,false); vibrar(); toast(`Hecho: ${d.recc}`); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
+  if(d.recdes){ if(!armar(b,"¿Dejar pendiente?")) return; marcarRec(d.recdes.split(","),d.recc,true); toast("Quedó pendiente otra vez"); const y=window.scrollY; render(); window.scrollTo(0,y); return; }
   if(d.pedhecho){ const r=S.R[d.pedhecho]; if(r){ put({...r,resultado:"hecho",hecho:nowLocal(),hechoPor:S.set.operario||""}); toast("Pedido marcado como hecho"); render(); } return; }
   if(d.share){ copiar(textoShare(d.share)); return; }
   if(d.inf){ compartirInforme(d.inf,d.fmt||"pdf"); return; }
