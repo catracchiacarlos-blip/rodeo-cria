@@ -343,8 +343,9 @@ const audsOk = () => AUDS.filter(A=>puedeHoja(A.id));
 /* 11/12/2026: dos perfiles con el mismo código. Todos entran con el mismo código y trabajan en todos los campos;
    el administrador (Carlos) se identifica con su clave de administrador en el celular. */
 // 11/12/2026 17:11: Carlos perdió la clave de administrador → se usa un registro nuevo y el anterior queda ignorado.
-// Para volver a resetearla: cambiar ADM_ID (ac-admin-3, …) y publicar.
-const ADM_ID = "ac-admin-2";
+// 15/12/2026: la perdió de nuevo → ac-admin-3.
+// Para volver a resetearla: cambiar ADM_ID (ac-admin-4, …) y publicar.
+const ADM_ID = "ac-admin-3";
 const admRec = () => { const r=S.R[ADM_ID]; return r&&!r.borrado?r:null; };
 const esAdmin = () => S.set.rol==="admin" || (!!S.set.admHash && !!admRec() && admRec().hash===S.set.admHash);
 async function hashClave(c){ const d=new TextEncoder().encode("apsavet-auditoria|"+String(c).trim());
