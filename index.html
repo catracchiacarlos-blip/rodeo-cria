@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v137";
+const APP_VER = "rc-v138";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -1445,10 +1445,11 @@ function renderHome(){
   const partos=hoyEv.filter(e=>e.tipo==="parto");
   if(S.tab==="consultas") return renderConsultas();
   if(S.tab==="feedlot") return renderFeedlot();
+  // pedido de Carlos (17/12/2026): arriba de todo los stocks (hacienda y alimento), el resto debajo
   // pedido de Carlos (4/12/2026): al abrir la app, lo primero es el resumen del rebaño (stock por lote y potrero) y las novedades
   if(S.tab==="rebano"){
     if(!hojaAbierta("oficina","resumen")) return banners()+renderLock("oficina","resumen");
-    return `${banners()}<h1>Resumen general</h1>${campoFiltro()}${modoFiltro()!=="feedlot"?filtroCampos():""}${pendientesCard()}${actividadCard()}${recorridaCard()}${stockAlimCard()}${stockCard()}${novedadesCard()}`;
+    return `${banners()}<h1>Resumen general</h1>${campoFiltro()}${modoFiltro()!=="feedlot"?filtroCampos():""}${stockCard()}${stockAlimCard()}${pendientesCard()}${actividadCard()}${recorridaCard()}${novedadesCard()}`;
   }
   if(S.tab==="campo") return `${banners()}
     <h1>Campo</h1>
