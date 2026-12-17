@@ -308,7 +308,7 @@ const num = v => { if(v===""||v==null) return null; const n=parseFloat(String(v)
 const pct = (a,b) => b>0 ? a/b*100 : null;
 const f1 = v => v==null||isNaN(v) ? "—" : (Math.round(v*10)/10).toLocaleString("es-AR");
 const f0 = v => v==null||isNaN(v) ? "—" : Math.round(v).toLocaleString("es-AR");
-const APP_VER = "rc-v139";
+const APP_VER = "rc-v140";
 const norm = s => String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
 const slug = s => norm(s).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || uid();
 function toast(m,ms){ const t=$("#toast"); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,ms||2600); }
@@ -2389,8 +2389,8 @@ function recuentosCard(){
   const L=recuentosDe(S.recMes), cnt=m=>T.filter(e=>(e.fecha||"").slice(0,7)===m).length;
   return `<div class="card" id="recuentos"><h3 style="margin-top:0">Recuentos de hacienda</h3>
     <div class="chips" style="margin-bottom:8px">${meses.map(m=>`<button type="button" class="chip ${S.recMes===m?"ok":""}" data-recmes="${m}">${mesTxt(m)} (${cnt(m)})</button>`).join("")}<button type="button" class="chip ${!S.recMes?"ok":""}" data-recmes="">Todos</button></div>
-    <div class="list">${L.map(e=>`<div class="item"><span class="grow"><b>${esc(e.lote)} · ${f0(num(e.cabezas)||0)} cab</b>${e.detalle?`<span class="small" style="display:block">${esc(e.detalle)}</span>`:""}<span class="small muted" style="display:block">${fT(e.fecha)}${e.operario?" · "+esc(e.operario):""}${e.virtual?" · conteo cargado en el lote":""}</span></span>${e.virtual?"":`<button class="chip bad" data-del="${e.id}">Quitar</button>`}</div>`).join("")}</div>
-    <p class="small muted" style="margin:6px 0 0">Se registra solo al guardar un lote con cabezas nuevas o con otra fecha de conteo. Repartir las mismas cabezas en otras categorías no cuenta como recuento.</p>
+    <div class="list">${L.map(e=>`<div class="item"><span class="grow"><b>${esc(e.lote)} · ${f0(num(e.cabezas)||0)} cab</b>${e.detalle?`<span class="small" style="display:block">${esc(e.detalle)}</span>`:""}<span class="small muted" style="display:block">${fT(e.fecha)}${e.operario?" · "+esc(e.operario):""}${e.virtual?" · conteo cargado en el lote":""}</span></span>${e.virtual?"":`${e.loteId&&e.comp?`<button class="chip" data-recrest="${e.id}">Volver a este</button>`:""}<button class="chip bad" data-del="${e.id}">Quitar</button>`}</div>`).join("")}</div>
+    <p class="small muted" style="margin:6px 0 0">"Volver a este" abre el lote con las cabezas y la fecha de ese recuento; revisalo y tocá Guardar lote. El conteo de ahora queda registrado igual. Se registra solo al guardar un lote con cabezas nuevas o con otra fecha de conteo. Repartir las mismas cabezas en otras categorías no cuenta como recuento.</p>
     ${btnsInf("rec")}</div>`;
 }
 /* ----- PDF con formato APSAVET (se imprime → "Guardar como PDF") ----- */
@@ -2877,6 +2877,7 @@ function guardarLote(){
   if(old && !compIgual && totIgual && !(fIn && fIn!==ts.slice(0,10))){ /* mismas cabezas repartidas en otras categorías: no es un conteo nuevo, la fecha queda */ }
   else if(!old || !compIgual) ts = (fIn && fIn!==(old&&old.stockTs||"").slice(0,10) && fIn!==todayStr()) ? fIn+"T00:00" : nowLocal();
   else if(fIn && fIn!==ts.slice(0,10)) ts = fIn===todayStr() ? nowLocal() : fIn+"T00:00";
+  if(l._restTs && fIn===l._restTs.slice(0,10) && !compIgual) ts=l._restTs;   // vuelta a un recuento anterior: conserva su fecha y hora
   if(ts) r.stockTs=ts;
   if(r.peso!=null){   // el peso queda con la fecha del conteo; si no se tocó el peso ni la fecha, conserva la que tenía
     const fc=(fIn||(ts||"").slice(0,10)||todayStr());
@@ -4235,6 +4236,7 @@ if(f.tipo==="entore"){ auto("vientres", sumL(x=>vientresLote(x)||cabLote(x))); a
   if(d.lnewpot){ S.loteEd={id:"l-"+uid(),_nuevo:true,comp:{},potrero:d.lnewpot}; render(); window.scrollTo(0,0); return; }
   if(d.led){ const l=loteById(d.led); if(l){ S.loteEd=JSON.parse(JSON.stringify(l)); render(); window.scrollTo(0,0); } return; }
   if(d.lcancel){ if(!armar(b,"Tocá de nuevo: se pierde lo cargado")) return; S.loteEd=null; persist(); render(); return; }
+  if(d.recrest){ const e=recuentosEv().find(x=>x.id===d.recrest), l=e&&loteById(e.loteId); if(!l){ toast("Ese lote ya no existe"); return; } S.loteEd={...JSON.parse(JSON.stringify(l)), comp:{...(e.comp||{})}, _fechaStock:(e.fecha||"").slice(0,10), _restTs:e.fecha}; render(); window.scrollTo(0,0); toast("Revisá las cabezas y tocá Guardar lote",4000); return; }
   if(d.lsave){ guardarLote(); return; }
   if(d.ldel){ if(!armar(b,"Tocá de nuevo para quitar")) return; const E=estab(); E.lotes=(E.lotes||[]).filter(x=>x.id!==S.loteEd.id); saveEstab(E); S.loteEd=null; persist(); toast("Lote quitado"); render(); return; }
   if(d.nuevoest && (esAdmin()||!S.set.rol)){ const n=$("#aj-nuevo").value.trim(); if(!n) return; const id=slug(n); S.set.estab=id; if(!estabRec(id)) saveEstab({clase:"config",tipo:"estab",id:"estab-"+id,estab:id,nombre:n,plan:JSON.parse(JSON.stringify(PLAN_BASE)),metas:{...METAS_BASE},campanas:{},potreros:[]}); S.filt=null; persist(); toast("Establecimiento agregado: "+n); render(); return; }
